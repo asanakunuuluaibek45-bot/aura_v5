@@ -1,6 +1,7 @@
 import Link from "next/link"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { ChevronLeft } from "lucide-react"
 import { getPublicProductBySeqId } from "@/app/actions/store"
 import { formatSom, formatWeight } from "@/lib/format"
 import { purityFromMetal } from "@/lib/purity"
@@ -46,18 +47,20 @@ export default async function StoreShortProductPage({ params }: { params: Promis
 
   return (
     <main className="min-h-screen bg-background">
-      <header className="flex items-center justify-between border-b border-border px-5 py-4">
-        <Link href={storeHref} className="flex items-center gap-2">
-          <AuraMark className="h-7 w-7" />
-          <span className="font-serif text-lg">GOLDUCHET</span>
+      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
+        <Link href={storeHref} className="flex min-w-0 items-center gap-2">
+          <AuraMark className="h-7 w-7 shrink-0" />
+          <span className="truncate font-serif text-lg">GOLDUCHET</span>
         </Link>
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle className="h-9 w-9" />
           <Link
             href={storeHref}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            aria-label="Назад к витрине"
+            title="Назад к витрине"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:text-foreground"
           >
-            Назад к витрине
+            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
           </Link>
         </div>
       </header>
@@ -78,9 +81,12 @@ export default async function StoreShortProductPage({ params }: { params: Promis
         {/* Информация */}
         <div className="flex flex-col justify-center gap-5">
           <div>
-            <p className="text-sm text-muted-foreground">
+            <Link
+              href={storeHref}
+              className="inline-flex max-w-full text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            >
               {product.shop_name ?? "Ювелирный магазин"}
-            </p>
+            </Link>
             <h1 className="mt-2 font-serif text-3xl text-balance">{product.name}</h1>
           </div>
 
