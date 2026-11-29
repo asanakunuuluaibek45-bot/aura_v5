@@ -431,8 +431,8 @@ export function HeroProductCarousel({
               <div
                 data-carousel-cta="true"
                 style={{ opacity: depth === 0 ? 1 : 0, transform: "translate3d(0, 0, 0) rotate(0deg)" }}
-                className="pointer-events-none absolute -bottom-3 -left-3 z-40 flex max-w-[95%] items-center gap-2 rounded-full border border-border/70 bg-card/95 px-4 py-3 text-card-foreground shadow-[0_14px_32px_-6px_rgba(24,28,56,0.14),0_4px_10px_-2px_rgba(24,28,56,0.06)] backdrop-blur transition-[transform,opacity] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-5">
-                <span className="whitespace-nowrap text-[9px] font-bold uppercase tracking-[0.08em] sm:text-[10px]">СМОТРЕТЬ ИЗДЕЛИЕ · В НАЛИЧИИ</span>
+                className="pointer-events-none absolute -bottom-3 -left-3 z-40 flex max-w-[calc(100%-1rem)] min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/95 px-3 py-2.5 text-card-foreground shadow-[0_14px_32px_-6px_rgba(24,28,56,0.14),0_4px_10px_-2px_rgba(24,28,56,0.06)] backdrop-blur transition-[transform,opacity] duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-2 sm:px-5 sm:py-3">
+                <span className="min-w-0 break-words text-center text-[clamp(0.5rem,2.4vw,0.625rem)] font-bold uppercase leading-tight tracking-[0.06em]">СМОТРЕТЬ ИЗДЕЛИЕ · В НАЛИЧИИ</span>
                 <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
               </div>
             </Link>
