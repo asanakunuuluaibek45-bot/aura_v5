@@ -56,6 +56,20 @@ test("native gateway allowlist matches real server exports, rejects prototype/im
   }
 })
 
+test("native branch transfers are explicitly mapped to the protected server actions", () => {
+  assert.deepEqual(NATIVE_ACTIONS.transfers, [
+    "getBranchTransfers",
+    "getBranchTransferDetails",
+    "resolveBranchTransferScan",
+    "startBranchTransfer",
+    "receiveBranchTransferItems",
+    "cancelBranchTransferItems",
+  ])
+  const route = read("app/api/native-actions/route.ts")
+  assert.match(route, /import \* as transfers from "@\/app\/actions\/transfers"/)
+  assert.match(route, /returns, sales, shops, store, superadmin, suppliers, team, transfers,/)
+})
+
 test("native announcements expose only the shop-scoped feed and its compact view marker", () => {
   assert.deepEqual(NATIVE_ACTIONS["admin-announcements"], [
     "getUserAnnouncementFeed",

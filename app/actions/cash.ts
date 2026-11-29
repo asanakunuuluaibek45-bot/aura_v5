@@ -144,6 +144,23 @@ export async function createCashOperation(input: {
   return { ok: true, operationId: result.operation_id, clientOpId, duplicate: result.duplicate === true }
 }
 
+/** Verify an operation after an ambiguous client/network failure. */
+export async function getCashOperationByClientOpId(clientOpId: string): Promise<{ id: string } | null> {
+  const { supabase, user, shopId } = await requireProfile()
+  if (!shopId) throw new Error("Ваш аккаунт не привязан ни к одному магазину")
+  const resolvedId = resolveClientOperationId(clientOpId)
+  const { data, error } = await supabase
+    .from("cash_operations")
+    .select("id")
+    .eq("shop_id", shopId)
+    .eq("created_by", user.id)
+    .eq("client_op_id", resolvedId)
+    .is("deleted_at", null)
+    .maybeSingle()
+  if (error) throw new Error(`Не удалось проверить результат кассовой операции: ${error.message}`)
+  return data ? { id: data.id } : null
+}
+
 /** Удалить шаблон причины. Только администратор. */
 export async function deleteCashReasonPreset(id: string) {
   const { supabase, shopId } = await requireAdmin()
