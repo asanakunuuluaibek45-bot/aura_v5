@@ -1,12 +1,12 @@
 import Link from "next/link"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { ChevronLeft } from "lucide-react"
 import { getPublicProductBySeqId } from "@/app/actions/store"
 import { formatSom, formatWeight } from "@/lib/format"
 import { purityFromMetal } from "@/lib/purity"
 import { AuraMark } from "@/components/shared/brand/aura-mark"
 import { ThemeToggle } from "@/components/shared/theme-toggle"
+import { ArrowLeft } from "lucide-react"
 
 /**
  * /store/[shopId]/[sku] — плоский маршрут карточки товара и QR-кодов.
@@ -43,24 +43,24 @@ export default async function StoreShortProductPage({ params }: { params: Promis
 
   const cover = product.images?.[0] ?? product.image_url
   // Для ссылки «Назад к витрине» используем UUID магазина (он есть всегда)
-  const storeHref = `/store/${product.shop_id}`
+  const storeHref = `/store/${encodeURIComponent(product.shop_id)}`
 
   return (
     <main className="min-h-screen bg-background">
-      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
-        <Link href={storeHref} className="flex min-w-0 items-center gap-2">
-          <AuraMark className="h-7 w-7 shrink-0" />
-          <span className="truncate font-serif text-lg">GOLDUCHET</span>
+      <header className="flex items-center justify-between border-b border-border px-5 py-4">
+        <Link href={storeHref} className="flex items-center gap-2">
+          <AuraMark className="h-7 w-7" />
+          <span className="font-serif text-lg">GOLDUCHET</span>
         </Link>
-        <div className="flex shrink-0 items-center gap-2">
-          <ThemeToggle className="h-9 w-9" />
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
           <Link
             href={storeHref}
             aria-label="Назад к витрине"
             title="Назад к витрине"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:text-foreground"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           </Link>
         </div>
       </header>
@@ -81,12 +81,9 @@ export default async function StoreShortProductPage({ params }: { params: Promis
         {/* Информация */}
         <div className="flex flex-col justify-center gap-5">
           <div>
-            <Link
-              href={storeHref}
-              className="inline-flex max-w-full text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-            >
+            <p className="text-sm text-muted-foreground">
               {product.shop_name ?? "Ювелирный магазин"}
-            </Link>
+            </p>
             <h1 className="mt-2 font-serif text-3xl text-balance">{product.name}</h1>
           </div>
 
@@ -126,6 +123,12 @@ export default async function StoreShortProductPage({ params }: { params: Promis
           {product.description && (
             <p className="leading-6 text-muted-foreground">{product.description}</p>
           )}
+          <Link
+            href={storeHref}
+            className="mt-2 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+          >
+            Перейти в магазин
+          </Link>
         </div>
       </section>
     </main>

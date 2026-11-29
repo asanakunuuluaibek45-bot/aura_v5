@@ -11,6 +11,7 @@ import { isPublicShopEnabled } from "@/app/actions/shops"
 import { PublicProductGrid } from "@/components/public/marketplace/product-grid"
 import { AuraMark } from "@/components/shared/brand/aura-mark"
 import { ThemeToggle } from "@/components/shared/theme-toggle"
+import { ArrowLeft } from "lucide-react"
 
 type Params = { shopId: string }
 
@@ -59,16 +60,20 @@ export default async function StorePage({ params }: { params: Promise<Params> })
         </Link>
         <div className="flex items-center gap-3">
           <ThemeToggle />
-          <span className="max-w-[45vw] truncate text-sm text-muted-foreground">{shop}</span>
+          <Link
+            href="/"
+            aria-label="Назад ко всем магазинам"
+            title="Назад ко всем магазинам"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+          </Link>
         </div>
       </header>
 
       <section className="mx-auto max-w-7xl px-5 py-10 sm:px-8 sm:py-14">
         <div className="rounded-[2rem] border border-border/70 bg-gradient-to-br from-primary/10 via-muted/30 to-background px-6 py-8 sm:px-10 sm:py-10">
-          <Link href="/" className="text-xs font-medium text-muted-foreground transition hover:text-primary">
-            ← Все магазины
-          </Link>
-          <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-primary">Открытая витрина</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Открытая витрина</p>
           <h1 className="mt-2 font-serif text-3xl sm:text-4xl">{shop}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             Выберите категорию и металл, укажите бюджет или найдите изделие по названию и артикулу.
