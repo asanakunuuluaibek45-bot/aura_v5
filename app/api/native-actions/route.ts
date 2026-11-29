@@ -23,6 +23,7 @@ import * as store from "@/app/actions/store"
 import * as superadmin from "@/app/actions/superadmin"
 import * as suppliers from "@/app/actions/suppliers"
 import * as team from "@/app/actions/team"
+import * as transfers from "@/app/actions/transfers"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -30,7 +31,7 @@ export const dynamic = "force-dynamic"
 const modules = {
   "action-history": history, account, "admin-announcements": adminAnnouncements, article, cabinet, cash, clients, labels,
   notifications, "store-notifications": storeNotifications, products, "product-units": productUnits, qr, rates,
-  returns, sales, shops, store, superadmin, suppliers, team,
+  returns, sales, shops, store, superadmin, suppliers, team, transfers,
 }
 
 const reply = (body: unknown, status = 200) =>

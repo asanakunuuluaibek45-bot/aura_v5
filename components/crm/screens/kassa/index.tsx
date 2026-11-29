@@ -106,6 +106,8 @@ export function KassaScreen({
   onlineOnly = false,
   shopId,
   defaultReceiptType = "ask",
+  cashOperationAttempt,
+  onCashOperationAttemptChange,
 }: {
   products: Product[]
   profile: Profile
@@ -119,6 +121,8 @@ export function KassaScreen({
   onLocalCheckout?: (input: any) => Promise<any>
   onlineOnly?: boolean
   shopId?: string | null
+  cashOperationAttempt: ClientOperationAttempt | null
+  onCashOperationAttemptChange: (attempt: ClientOperationAttempt | null) => void
   /** Настройка администратора: спрашивать тип чека или подставлять по умолчанию. */
   defaultReceiptType?: ReceiptTypeSetting
 }) {
@@ -522,6 +526,8 @@ export function KassaScreen({
             ledgerBalance={ledgerBalance}
             isAdmin={isAdmin}
             balanceOnly
+            operationAttempt={cashOperationAttempt}
+            onOperationAttemptChange={onCashOperationAttemptChange}
           />
         </div>
         <div className="order-2 min-w-0 w-full lg:col-start-1 lg:row-start-2">
