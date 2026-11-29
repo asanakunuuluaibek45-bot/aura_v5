@@ -194,7 +194,7 @@ export function CashPanel({
           initialAmount={dialog.amount}
           initialReason={dialog.reason}
           operationAttempt={operationAttempt}
-          onOperationAttemptChange={setOperationAttempt}
+          onOperationAttemptChange={onOperationAttemptChange}
           onClose={() => setDialog(null)}
         />
       )}
