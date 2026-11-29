@@ -6,7 +6,8 @@ import type { CashOperation, CashOpType, CashReasonPreset, Sale } from "@/lib/ty
 import type { CashBalances } from "@/lib/cash"
 import { formatSom } from "@/lib/format"
 import { PERIOD_PRESETS, periodRange, inPeriod, type PeriodId } from "@/lib/period"
-import { computeBalances } from "@/lib/cash"
+import { computeBalances, computeDisplayBalances } from "@/lib/cash"
+import type { ClientOperationAttempt } from "@/lib/client-operation"
 import { Button } from "@/components/shared/ui/button"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -26,6 +27,8 @@ export function CashPanel({
   ledgerBalance,
   isAdmin,
   balanceOnly = false,
+  operationAttempt,
+  onOperationAttemptChange,
 }: {
   sales: Sale[]
   operations: CashOperation[]
@@ -33,15 +36,21 @@ export function CashPanel({
   ledgerBalance?: CashBalances | null
   isAdmin: boolean
   balanceOnly?: boolean
+  operationAttempt: ClientOperationAttempt | null
+  onOperationAttemptChange: (attempt: ClientOperationAttempt | null) => void
 }) {
   const [period, setPeriod] = useState<PeriodId>("today")
   const [dialog, setDialog] = useState<{ type: CashOpType; amount?: string; reason?: string } | null>(null)
 
   const range = useMemo(() => periodRange(period), [period])
 
-  const confirmedSales = useMemo(
-    () => sales.filter((sale) => sale.sync_status !== "pending" && sale.sync_status !== "rejected"),
+  const visibleSales = useMemo(
+    () => sales.filter((sale) => sale.sync_status !== "rejected"),
     [sales],
+  )
+  const pendingSales = useMemo(
+    () => visibleSales.filter((sale) => sale.sync_status === "pending"),
+    [visibleSales],
   )
   const provisionalCashOperationIds = useMemo(
     () =>
@@ -59,15 +68,16 @@ export function CashPanel({
   )
 
   const stats = useMemo(() => {
-    const rows = confirmedSales.filter((s) => inPeriod(s.created_at, range))
-    const b = computeBalances(confirmedSales, confirmedOperations, (d) => inPeriod(d, range))
+    const rows = visibleSales.filter((s) => inPeriod(s.created_at, range))
+    const b = computeBalances(visibleSales, confirmedOperations, (d) => inPeriod(d, range))
     return { ...b, count: rows.length }
-  }, [confirmedSales, confirmedOperations, range])
+  }, [visibleSales, confirmedOperations, range])
 
-  // Балансы за всё время — именно из них ведутся списания.
+  // The server ledger stays authoritative; local pending sales are displayed
+  // immediately as a provisional overlay until the server acknowledges them.
   const balances = useMemo(
-    () => ledgerBalance ?? computeBalances(confirmedSales, confirmedOperations),
-    [ledgerBalance, confirmedSales, confirmedOperations],
+    () => computeDisplayBalances(ledgerBalance, sales, operations),
+    [ledgerBalance, sales, operations],
   )
 
   const authors = useMemo(() => {
@@ -111,6 +121,11 @@ export function CashPanel({
                 <div className="font-mono text-2xl font-semibold text-primary">{formatSom(balances.cash)}</div>
                 <div className="text-[11px] text-muted-foreground">наличные в кассе</div>
               </>
+            )}
+            {pendingSales.length > 0 && (
+              <div className="text-[11px] text-amber-700 dark:text-amber-400" role="status">
+                Чеки ждут синхронизации: {pendingSales.length}
+              </div>
             )}
           </div>
         </div>
@@ -178,6 +193,8 @@ export function CashPanel({
           presets={presets}
           initialAmount={dialog.amount}
           initialReason={dialog.reason}
+          operationAttempt={operationAttempt}
+          onOperationAttemptChange={setOperationAttempt}
           onClose={() => setDialog(null)}
         />
       )}

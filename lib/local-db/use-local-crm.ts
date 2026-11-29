@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import type { Customer, Product, Profile, Role, Sale, SaleItem, SaleReturn, MetalRate, CashOperation } from '@/lib/types'
-import type { CashData } from '@/app/actions/cash'
+import { getCashData, type CashData } from '@/app/actions/cash'
 import type { SupplierDebtData } from '@/app/actions/suppliers'
 import {
   getLocalDB,
@@ -127,7 +127,7 @@ export function useLocalCrm(initialData: {
           setProducts([])
           setSales([])
           setReturns([])
-          setCash({ operations: [], presets: [] })
+          setCash({ operations: [], presets: [], ledgerBalance: initialData.cash?.ledgerBalance ?? null })
           setClients([])
           setRates([])
         }
@@ -180,6 +180,7 @@ export function useLocalCrm(initialData: {
           setCash({
             operations: localCashOps,
             presets: localPresets,
+            ledgerBalance: initialData.cash?.ledgerBalance ?? null,
           })
           setClients(localClients)
           setRates(localRates)
@@ -203,15 +204,22 @@ export function useLocalCrm(initialData: {
     }
 
     const refreshAfterSaleSync = async () => {
-      const [refreshedProducts, refreshedSales, refreshedClients] = await Promise.all([
+      const [refreshedProducts, refreshedSales, refreshedClients, serverCash] = await Promise.all([
         readCatalogProducts(shopId),
         getShopRecords<Sale>('sales', shopId),
         getShopRecords<Customer>('customers', shopId),
+        getCashData().catch((error) => {
+          console.warn('Could not refresh the server cash ledger after sale sync:', error)
+          return null
+        }),
       ])
-      if (!mounted) return
+      // Keep the sale marked provisional if its authoritative cash total could
+      // not be refreshed; removing its overlay would briefly show the old sum.
+      if (!mounted || !serverCash) return
       setProducts(refreshedProducts)
       setSales(refreshedSales)
       setClients(refreshedClients)
+      setCash((previous) => ({ ...previous, ledgerBalance: serverCash.ledgerBalance }))
     }
 
     const refreshAfterInitialSync = async () => {
@@ -236,7 +244,11 @@ export function useLocalCrm(initialData: {
       setProducts(refreshedProducts)
       setSales(refreshedSales)
       setReturns(refreshedReturns)
-      setCash({ operations: refreshedCashOperations, presets: refreshedPresets })
+      setCash((previous) => ({
+        ...previous,
+        operations: refreshedCashOperations,
+        presets: refreshedPresets,
+      }))
       setClients(refreshedClients)
       setRates(refreshedRates)
     }
@@ -260,6 +272,42 @@ export function useLocalCrm(initialData: {
       window.removeEventListener('aura:initial_sync_complete', onInitialSyncComplete)
     }
   }, [shopId, enabled])
+
+  // A successful server cash operation is followed by router.refresh(). Merge
+  // newly returned rows into IndexedDB so the local-first view sees them too.
+  useEffect(() => {
+    if (!enabled || !isReady) return
+    let cancelled = false
+    const serverCash = initialData.cash
+    const syncCashSnapshot = async () => {
+      const operations = (serverCash?.operations ?? []).filter(
+        (operation) => !operation.shop_id || operation.shop_id === shopId,
+      )
+      const presets = (serverCash?.presets ?? []).filter(
+        (preset) => !preset.shop_id || preset.shop_id === shopId,
+      )
+      await Promise.all([
+        seedMissingLocalRows('cash_operations', operations, shopId),
+        seedMissingLocalRows('cash_reason_presets', presets, shopId),
+      ])
+      const [localOperations, localPresets] = await Promise.all([
+        getShopRecords<CashOperation>('cash_operations', shopId),
+        getShopRecords<any>('cash_reason_presets', shopId),
+      ])
+      if (cancelled) return
+      setCash({
+        operations: localOperations,
+        presets: localPresets,
+        ledgerBalance: serverCash?.ledgerBalance ?? null,
+      })
+    }
+    void syncCashSnapshot().catch((error) => {
+      console.error('Error refreshing local cash data from server props:', error)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [shopId, enabled, isReady, initialData.cash])
 
   // Hydrate newly-created customers after server actions/router.refresh. The
   // offline-first state remains authoritative; this only adds missing rows.

@@ -84,3 +84,34 @@ export function computeBalances(
 
   return { cash, electronic, total: cash + electronic }
 }
+
+/**
+ * Show locally queued sales immediately without replacing the shop-wide
+ * server ledger with the device's bounded IndexedDB history.
+ */
+export function computeDisplayBalances(
+  ledgerBalance: CashBalances | null | undefined,
+  sales: Sale[],
+  operations: CashOperation[],
+): CashBalances {
+  const visibleSales = sales.filter((sale) => sale.sync_status !== "rejected")
+  const pendingSales = visibleSales.filter((sale) => sale.sync_status === "pending")
+  const provisionalCashOperationIds = new Set(
+    sales
+      .filter((sale) => sale.sync_status === "pending" || sale.sync_status === "rejected")
+      .map((sale) => sale.cash_operation_id)
+      .filter((id): id is string => Boolean(id)),
+  )
+  const visibleOperations = operations.filter((operation) => !provisionalCashOperationIds.has(operation.id))
+
+  if (!ledgerBalance) return computeBalances(visibleSales, visibleOperations)
+
+  // The server aggregate is the complete ledger; only local sales awaiting
+  // acknowledgement are overlaid. Their cash mirror is deliberately excluded.
+  const pending = computeBalances(pendingSales, [])
+  return {
+    cash: ledgerBalance.cash + pending.cash,
+    electronic: ledgerBalance.electronic + pending.electronic,
+    total: ledgerBalance.cash + ledgerBalance.electronic + pending.total,
+  }
+}

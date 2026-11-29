@@ -27,6 +27,7 @@ import { useRouter } from "next/navigation"
 import { createClient as createSupabaseBrowserClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
 import { useLocalCrm } from "@/lib/local-db/use-local-crm"
+import type { ClientOperationAttempt } from "@/lib/client-operation"
 import { logoutDeviceAccount } from "@/lib/local-db/device-logout"
 import { UnsyncedLogoutError } from "@/lib/offline-policy"
 import { saveUserSession } from "@/lib/local-db/db"
@@ -152,6 +153,7 @@ export function Dashboard({
 }) {
   const router = useRouter()
   const [activeScreen, setActiveScreen] = useState<ScreenId>(screen)
+  const [cashOperationAttempt, setCashOperationAttempt] = useState<ClientOperationAttempt | null>(null)
   const activeScreenRef = useRef(screen)
   useEffect(() => { activeScreenRef.current = activeScreen }, [activeScreen])
   const [viewRole, setViewRole] = useState<Role>(profile.role ?? "seller")
@@ -292,6 +294,7 @@ export function Dashboard({
   )
   const currentReturns = localCrm.isReady ? localCrm.returns : returns
   const currentCash = localCrm.isReady ? localCrm.cash : cash
+  const currentLedgerBalance = localCrm.isReady ? currentCash.ledgerBalance : cash.ledgerBalance
   const currentRates = localCrm.isReady ? localCrm.rates : rates
   const currentClients = localCrm.isReady ? localCrm.clients : clients
 
@@ -467,12 +470,14 @@ export function Dashboard({
             sales={currentSales}
             returns={currentReturns}
             cash={currentCash}
-            ledgerBalance={isOnline ? cash.ledgerBalance : null}
+            ledgerBalance={isOnline ? currentLedgerBalance : null}
             rates={currentRates}
             clients={currentClients}
             shopId={activeShopId}
             defaultReceiptType={cabinet.defaultReceiptType}
             onLocalCheckout={localCrm.localCheckout}
+            cashOperationAttempt={cashOperationAttempt}
+            onCashOperationAttemptChange={setCashOperationAttempt}
           />
         )}
         {activeScreen === "money" && (
@@ -480,8 +485,10 @@ export function Dashboard({
             sales={currentSales}
             operations={currentCash.operations}
             presets={currentCash.presets}
-            ledgerBalance={isOnline ? cash.ledgerBalance : null}
+            ledgerBalance={isOnline ? currentLedgerBalance : null}
             isAdmin={isAdmin}
+            operationAttempt={cashOperationAttempt}
+            onOperationAttemptChange={setCashOperationAttempt}
           />
         )}
         {activeScreen === "vitrina" && (

@@ -6,7 +6,7 @@ import type { CashOpType, CashReasonPreset, CashSource } from "@/lib/types"
 import { CASH_SOURCES } from "@/lib/types"
 import type { CashBalances } from "@/lib/cash"
 import { formatSom } from "@/lib/format"
-import { createCashOperation, deleteCashReasonPreset } from "@/app/actions/cash"
+import { createCashOperation, deleteCashReasonPreset, getCashOperationByClientOpId } from "@/app/actions/cash"
 import { Button } from "@/components/shared/ui/button"
 import { Input } from "@/components/shared/ui/input"
 import { Label } from "@/components/shared/ui/label"
@@ -31,6 +31,8 @@ export function CashOperationDialog({
   presets,
   initialAmount,
   initialReason,
+  operationAttempt,
+  onOperationAttemptChange,
   onClose,
 }: {
   type: CashOpType
@@ -38,6 +40,8 @@ export function CashOperationDialog({
   presets: CashReasonPreset[]
   initialAmount?: string
   initialReason?: string
+  operationAttempt: ClientOperationAttempt | null
+  onOperationAttemptChange: (attempt: ClientOperationAttempt | null) => void
   onClose: () => void
 }) {
   const router = useRouter()
@@ -48,7 +52,6 @@ export function CashOperationDialog({
   const [reason, setReason] = useState(initialReason ?? "")
   const [savePreset, setSavePreset] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const operationAttempt = useRef<ClientOperationAttempt | null>(null)
   const operationBusy = useRef(false)
   const [removing, setRemoving] = useState<string | null>(null)
   const [source, setSource] = useState<CashSource>("cash")
@@ -84,6 +87,7 @@ export function CashOperationDialog({
     }
     operationBusy.current = true
     setSubmitting(true)
+    let submittedAttempt: ClientOperationAttempt | null = null
     try {
       const payload: Parameters<typeof createCashOperation>[0] = {
         type,
@@ -94,8 +98,10 @@ export function CashOperationDialog({
         reason: reason.trim(),
         savePreset,
       }
-      operationAttempt.current = getClientOperationAttempt(operationAttempt.current, payload)
-      await createCashOperation({ ...payload, client_op_id: operationAttempt.current.clientOpId })
+      submittedAttempt = getClientOperationAttempt(operationAttempt, payload)
+      onOperationAttemptChange(submittedAttempt)
+      await createCashOperation({ ...payload, client_op_id: submittedAttempt.clientOpId })
+      onOperationAttemptChange(null)
       toast.success(
         type === "income" ? "Внесение проведено" : type === "collection" ? "Инкассация проведена" : "Изъятие проведено",
       )
@@ -103,7 +109,22 @@ export function CashOperationDialog({
       startTransition(() => router.refresh())
     } catch (e) {
       console.error("[kassa] cash operation error:", e)
-      toast.error(e instanceof Error ? e.message : "Не удалось провести операцию")
+      if (submittedAttempt) {
+        try {
+          const confirmed = await getCashOperationByClientOpId(submittedAttempt.clientOpId)
+          if (confirmed) {
+            onOperationAttemptChange(null)
+            toast.success("Операция уже записана. Обновляю кассу.")
+            onClose()
+            startTransition(() => router.refresh())
+            return
+          }
+        } catch (verificationError) {
+          console.warn("[kassa] could not verify cash operation:", verificationError)
+        }
+      }
+      const message = e instanceof Error ? e.message : "Не удалось провести операцию"
+      toast.error(`${message}. Перед новой попыткой проверьте историю кассы.`)
     } finally {
       operationBusy.current = false
       setSubmitting(false)
