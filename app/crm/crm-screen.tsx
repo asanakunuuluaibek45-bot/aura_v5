@@ -18,6 +18,7 @@ import { getMyBranchCreationRequest, getOwnShopPublicState } from "@/app/actions
 import type { BranchCreationRequest } from "@/app/actions/shops"
 import { BranchFeatureNotice } from "@/components/crm/branch-feature-notice"
 import { shouldBlockMultiBranchScreen } from "@/lib/branches/ui-policy"
+import { ShopFreezeProvider } from "@/hooks/use-online"
 
 /**
  * Общий серверный экран CRM. Каждый раздел имеет собственный URL
@@ -81,9 +82,10 @@ export async function CrmScreen({ screen }: { screen: ScreenId }) {
   // История долга поставщиков не ограничена по размеру. Загружаем её только
   // при первом открытии соответствующего раздела, а не при старте кассы.
   // Оборачиваем в try/catch: если сессия устарела или профиль изменился между запросами — редиректим.
-  let products, sales, returns, cabinet, cash, rates, clients, supplierDebts, superAdminShops, publicStorefrontState, branchCreationRequest
+  let products, sales, returns, cabinet, cash, rates, clients, supplierDebts, superAdminShops, publicStorefrontState, branchCreationRequest, freezeSettings
+  let shopFrozen = false
   try {
-    ;[products, sales, returns, cabinet, cash, rates, clients, supplierDebts, superAdminShops, publicStorefrontState, branchCreationRequest] =
+    ;[products, sales, returns, cabinet, cash, rates, clients, supplierDebts, superAdminShops, publicStorefrontState, branchCreationRequest, freezeSettings] =
       await Promise.all([
         getProducts(),
         getSales(),
@@ -98,7 +100,18 @@ export async function CrmScreen({ screen }: { screen: ScreenId }) {
         isSuperAdmin ? getSuperAdminShops() : Promise.resolve([] as ShopBillingRow[]),
         typed.role === "admin" ? getOwnShopPublicState() : Promise.resolve({ enabled: true, canToggle: false }),
         typed.role === "admin" ? getMyBranchCreationRequest() : Promise.resolve(null),
+        activeShopId
+          ? supabase
+              .from("shop_settings")
+              .select("is_frozen, subscription_status")
+              .eq("shop_id", activeShopId)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ])
+    if (freezeSettings?.error) throw new Error("Не удалось проверить статус доступа магазина")
+    shopFrozen = Boolean(
+      freezeSettings?.data?.is_frozen || freezeSettings?.data?.subscription_status === "frozen",
+    )
   } catch (err) {
     const msg = err instanceof Error ? err.message : ""
     // Профиль стал неактивным между двумя запросами — показываем экран ожидания.
@@ -114,23 +127,25 @@ export async function CrmScreen({ screen }: { screen: ScreenId }) {
   }
 
   return (
-    <Dashboard
-      screen={screen}
-      profile={typed}
-      branchContext={branchContext}
-      businessName={businessName}
-      products={products!}
-      sales={sales!}
-      returns={returns!}
-      cabinet={cabinet!}
-      cash={cash!}
-      supplierDebts={supplierDebts!}
-      rates={rates!}
-      email={user.email ?? ""}
-      clients={clients!}
-      superAdminShops={isSuperAdmin ? superAdminShops : undefined}
-      publicStorefrontState={publicStorefrontState}
-      branchCreationRequest={branchCreationRequest as BranchCreationRequest | null}
-    />
+    <ShopFreezeProvider shopId={activeShopId} initialFrozen={shopFrozen}>
+      <Dashboard
+        screen={screen}
+        profile={typed}
+        branchContext={branchContext}
+        businessName={businessName}
+        products={products!}
+        sales={sales!}
+        returns={returns!}
+        cabinet={cabinet!}
+        cash={cash!}
+        supplierDebts={supplierDebts!}
+        rates={rates!}
+        email={user.email ?? ""}
+        clients={clients!}
+        superAdminShops={isSuperAdmin ? superAdminShops : undefined}
+        publicStorefrontState={publicStorefrontState}
+        branchCreationRequest={branchCreationRequest as BranchCreationRequest | null}
+      />
+    </ShopFreezeProvider>
   )
 }

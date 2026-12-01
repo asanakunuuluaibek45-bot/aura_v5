@@ -10,6 +10,9 @@ export function classifySyncError(err: any): SupabaseErrorKind {
 
   if (status === 401 || code === 'PGRST301' || message.includes('jwt')) return 'auth'
   if (status === 409 || code === '23505' || message.includes('duplicate key')) return 'conflict'
+  // A frozen shop pauses delivery, but its queued operations must remain
+  // retryable and sync after the superadmin restores access.
+  if (message.includes('shop_frozen')) return 'transient'
   // Keep offline receipts queued if the RPC has not reached PostgREST's schema
   // cache yet; a transient retry lets the same operation succeed after deploy.
   if (code === 'PGRST202' || code === '42883') return 'transient'

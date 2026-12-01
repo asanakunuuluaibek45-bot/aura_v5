@@ -89,6 +89,7 @@ export function useLocalCrm(initialData: {
   rates?: MetalRate[]
   clients?: Customer[]
   supplierDebts?: SupplierDebtData
+  shopFrozen?: boolean
 }) {
   const shopId = initialData.shopId || initialData.profile.shop_id || 'default_shop'
   const enabled = initialData.enabled ?? true
@@ -272,6 +273,10 @@ export function useLocalCrm(initialData: {
       window.removeEventListener('aura:initial_sync_complete', onInitialSyncComplete)
     }
   }, [shopId, enabled])
+
+  useEffect(() => {
+    if (enabled) syncEngine.setShopFrozen(shopId, initialData.shopFrozen === true)
+  }, [shopId, enabled, initialData.shopFrozen])
 
   // A successful server cash operation is followed by router.refresh(). Merge
   // newly returned rows into IndexedDB so the local-first view sees them too.
@@ -579,6 +584,7 @@ export function useLocalCrm(initialData: {
       const fullProduct = await persistOfflineProduct({
         profile: initialData.profile,
         businessId: initialData.businessId,
+        shopFrozen: initialData.shopFrozen,
         product: productData,
       })
       const productId = fullProduct.id
@@ -593,7 +599,7 @@ export function useLocalCrm(initialData: {
 
       return fullProduct
     },
-    [initialData.profile, initialData.businessId]
+    [initialData.profile, initialData.businessId, initialData.shopFrozen]
   )
 
   // Cache a product already saved by the server without queuing a duplicate
@@ -673,13 +679,14 @@ export function useLocalCrm(initialData: {
       await persistOfflineProduct({
         profile: initialData.profile,
         businessId: initialData.businessId,
+        shopFrozen: initialData.shopFrozen,
         product: { id: productId },
         remove: true,
       })
 
       setProducts((prev) => prev.filter((p) => p.id !== productId))
     },
-    [initialData.profile, initialData.businessId]
+    [initialData.profile, initialData.businessId, initialData.shopFrozen]
   )
 
   /** Убирает товар после серверного удаления, не ставя операцию в очередь повторно. */

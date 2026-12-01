@@ -12,7 +12,7 @@ const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfa
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.golduchet.com"),
-  title: "GOLDUCHET — Управление ювелирным магазином (Local-First)",
+  title: "GOLDUCHET — Управление ювелирным магазином",
   description: "Касса и основные операции GOLDUCHET доступны офлайн после первичной загрузки каталога; изменения синхронизируются при подключении.",
   icons: {
     icon: [{ url: "/favicon.svg?v=golduchet-1", type: "image/svg+xml" }, { url: "/favicon.ico" }],

@@ -81,7 +81,7 @@ export function AdminShopManagement({
     const shopName = shop.shop_name?.trim() || shop.shop_id
     const consequence = frozen
       ? "доступ магазина будет восстановлен согласно сроку оплаты"
-      : "доступ магазина к CRM будет ограничен"
+      : "создание, изменение и удаление товаров будут отключены, а продажи, касса и денежные операции продолжат работать на сервере; сотрудники получат уведомление об неоплате"
     if (!window.confirm(`${action} магазин «${shopName}»? ${consequence}. Продолжить?`)) return
 
     startTransition(async () => {
@@ -177,10 +177,10 @@ export function AdminShopManagement({
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
+          <div className="grid min-w-0 grid-cols-1 gap-2 border-t border-border pt-4 sm:grid-cols-2">
             <Button
               variant="outline"
-              className="gap-2"
+              className="w-full min-w-0 gap-2 whitespace-normal text-center leading-tight"
               onClick={() => setBillingOpen(true)}
               disabled={pending}
             >
@@ -189,7 +189,7 @@ export function AdminShopManagement({
             </Button>
             <Button
               variant="outline"
-              className="gap-2"
+              className="w-full min-w-0 gap-2 whitespace-normal text-center leading-tight"
               onClick={resetProductCounter}
               disabled={pending || shop.product_units_used === null}
             >
@@ -202,7 +202,7 @@ export function AdminShopManagement({
             </Button>
             <Button
               variant={frozen ? "outline" : "destructive"}
-              className="gap-2"
+              className="w-full min-w-0 gap-2 whitespace-normal text-center leading-tight"
               onClick={toggleFrozen}
               disabled={pending}
             >
@@ -217,7 +217,7 @@ export function AdminShopManagement({
             </Button>
             <Button
               variant="destructive"
-              className="gap-2 sm:ml-auto"
+              className="w-full min-w-0 gap-2 whitespace-normal text-center leading-tight sm:col-span-2"
               onClick={deleteShop}
               disabled={pending}
             >

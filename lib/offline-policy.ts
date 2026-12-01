@@ -1,6 +1,7 @@
 /** Stock writes require a live connection; POS and revision marks remain local. */
 export function canMutateStock(online: boolean): boolean { return online }
-export function requireStockConnection(online: boolean): void {
+export function requireStockConnection(online: boolean, shopFrozen = false): void {
+  if (shopFrozen) throw new Error('Изменение товаров приостановлено из-за неоплаты')
   if (!canMutateStock(online)) throw new Error('Добавление, редактирование и удаление товаров доступны только с интернетом')
 }
 export type LogoutOptions = { discardUnsynced?: boolean }

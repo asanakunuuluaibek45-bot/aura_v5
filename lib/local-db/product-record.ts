@@ -37,9 +37,9 @@ export function validateOfflineProduct(input: Partial<Product>, current?: Produc
 
 /** Product and delivery queue commit together, including on storage failures. */
 export async function persistOfflineProduct(input: {
-  profile: Profile; businessId?: string | null; product: Partial<Product>; remove?: boolean
+  profile: Profile; businessId?: string | null; product: Partial<Product>; remove?: boolean; shopFrozen?: boolean
 }): Promise<Product> {
-  requireStockConnection(typeof navigator !== 'undefined' && navigator.onLine)
+  requireStockConnection(typeof navigator !== 'undefined' && navigator.onLine, input.shopFrozen)
   const { profile, remove = false } = input
   if (!profile.id || profile.status !== 'approved' || !profile.role || !profile.shop_id) {
     throw new Error('Требуется подтверждённая учётная запись магазина')
@@ -96,7 +96,7 @@ export async function persistOfflineProduct(input: {
       status: 'pending', retries: 0, created_at: merge?.created_at || now,
       scheduled_at: null, attempted_at: null, error: null,
     }
-    requireStockConnection(typeof navigator !== 'undefined' && navigator.onLine)
+    requireStockConnection(typeof navigator !== 'undefined' && navigator.onLine, input.shopFrozen)
     await store.put(product)
     // A never-sent addition deleted locally needs no remote operation at all.
     if (remove && merge?.op_type === 'product_add') {
