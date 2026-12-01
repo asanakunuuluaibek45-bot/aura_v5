@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 type ShopFreezeChange = { shopId: string; frozen: boolean }
 const ShopFrozenContext = createContext(false)
@@ -36,7 +36,7 @@ export function ShopFreezeProvider({
     return () => window.removeEventListener('aura:shop_freeze_changed', onShopFreezeChange)
   }, [shopId])
 
-  return <ShopFrozenContext.Provider value={frozen}>{children}</ShopFrozenContext.Provider>
+  return createElement(ShopFrozenContext.Provider, { value: frozen }, children)
 }
 
 export function useShopFrozen() {

@@ -141,6 +141,7 @@ function makeEngine(overrides = {}) {
   })
   engine.activeShopId = "shop-1"
   engine.isOnline = true
+  engine.setShopFrozen("shop-1", false)
   return { engine, events, item }
 }
 
