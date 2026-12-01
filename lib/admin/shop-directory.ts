@@ -7,6 +7,7 @@ export type AdminShopSummary = {
   is_frozen: boolean
   member_count: number
   created_at: string | null
+  product_units_used: number | null
 }
 
 export function isGlobalAdminShop(shopId: string, globalShopId: string | null | undefined): boolean {
@@ -20,9 +21,10 @@ type ShopDirectorySource = {
   is_frozen: boolean
   member_count: number
   created_at: string | null
+  product_units_used: number | null
 }
 
-/** Keep billing dates, notes, and usage metering out of the platform directory. */
+/** Keep billing dates and notes out of the platform directory. */
 export function toAdminShopDirectory(rows: readonly ShopDirectorySource[]): AdminShopSummary[] {
   return rows.map((row) => ({
     shop_id: row.shop_id,
@@ -31,6 +33,7 @@ export function toAdminShopDirectory(rows: readonly ShopDirectorySource[]): Admi
     is_frozen: row.is_frozen,
     member_count: row.member_count,
     created_at: row.created_at,
+    product_units_used: row.product_units_used,
   }))
 }
 

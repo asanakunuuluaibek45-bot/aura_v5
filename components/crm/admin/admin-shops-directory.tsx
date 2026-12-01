@@ -103,9 +103,19 @@ export function AdminShopsDirectory({
                         <Badge variant={statusVariant}>{statusLabel}</Badge>
                       </div>
                     </div>
-                    <div className="mt-auto flex items-center justify-between border-t border-border pt-3 text-sm">
-                      <span className="text-muted-foreground">Участников</span>
-                      <span className="font-medium tabular-nums">{shop.member_count}</span>
+                    <div className="mt-auto grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">Участников</span>
+                        <span className="font-medium tabular-nums">{shop.member_count}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">Карточки</span>
+                        <span className="font-medium tabular-nums">
+                          {shop.product_units_used === null
+                            ? "—"
+                            : shop.product_units_used.toLocaleString("ru-RU")}
+                        </span>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>

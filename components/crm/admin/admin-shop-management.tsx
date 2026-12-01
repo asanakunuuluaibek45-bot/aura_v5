@@ -2,10 +2,11 @@
 
 import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { CalendarDays, Loader2, ShieldCheck, ShieldOff, Trash2 } from "lucide-react"
+import { CalendarDays, Loader2, RotateCcw, ShieldCheck, ShieldOff, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import {
   deletePlatformShop,
+  resetShopProductUnitCounter,
   setShopFrozen,
   updateShopBilling,
   type ShopBillingRow,
@@ -94,6 +95,23 @@ export function AdminShopManagement({
     })
   }
 
+  const resetProductCounter = () => {
+    const shopName = shop.shop_name?.trim() || shop.shop_id
+    if (!window.confirm(
+      `Обнулить счётчик новых карточек для магазина «${shopName}»? История карточек сохранится, новые будут считаться с этого момента.`,
+    )) return
+
+    startTransition(async () => {
+      try {
+        await resetShopProductUnitCounter(shop.shop_id)
+        toast.success("Счётчик карточек обнулён")
+        router.refresh()
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Не удалось обнулить счётчик карточек")
+      }
+    })
+  }
+
   const deleteShop = () => {
     if (isGlobalShop) return
     const shopName = shop.shop_name?.trim() || shop.shop_id
@@ -168,6 +186,19 @@ export function AdminShopManagement({
             >
               <CalendarDays className="h-4 w-4" aria-hidden="true" />
               Настроить биллинг
+            </Button>
+            <Button
+              variant="outline"
+              className="gap-2"
+              onClick={resetProductCounter}
+              disabled={pending || shop.product_units_used === null}
+            >
+              {pending ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              )}
+              Обнулить счётчик карточек
             </Button>
             <Button
               variant={frozen ? "outline" : "destructive"}
