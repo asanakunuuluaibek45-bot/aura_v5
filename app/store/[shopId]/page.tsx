@@ -29,6 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   return {
     title,
     description,
+    alternates: { canonical: `/store/${encodeURIComponent(shopId)}` },
     openGraph: { title, description, type: "website" },
     twitter: { card: "summary", title, description },
   }

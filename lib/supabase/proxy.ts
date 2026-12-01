@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
+import { isProtectedAppRoute } from "@/lib/supabase/protected-app-route"
 
 function redirectWithSupabaseCookies(response: NextResponse, destination: URL) {
   const redirectResponse = NextResponse.redirect(destination)
@@ -13,30 +14,17 @@ export async function updateSession(request: NextRequest) {
   })
 
   const path = request.nextUrl.pathname
-  const isAuthRoute = path.startsWith("/auth")
   const isLoginRoute = path === "/auth/login" || path === "/auth/login/"
-  const isPublicAsset =
-    path.startsWith("/api") ||
-    path === "/sw.js" ||
-    path === "/manifest.json" ||
-    path === "/manifest.webmanifest" ||
-    path === "/site.webmanifest" ||
-    path === "/robots.txt" ||
-    path === "/favicon.ico"
-  // Keep the legacy QR path public so next.config redirects old labels to /store.
-  const isPublicStore =
-    path === "/" ||
-    path === "/for-shops" ||
-    path.startsWith("/for-shops/") ||
-    path === "/store" ||
-    path.startsWith("/store/") ||
-    path === "/q" ||
-    path.startsWith("/q/")
+  const isProtectedRoute = isProtectedAppRoute(path)
+
+  // Only resolve sessions for the login page and known private app routes.
+  // Unknown paths must reach Next.js so they return a real 404 instead of login.
+  if (!isProtectedRoute && !isLoginRoute) return supabaseResponse
 
   // Gracefully handle missing Supabase environment variables
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     // Fail closed for private app routes when auth cannot be verified.
-    if (!isAuthRoute && !isPublicAsset && !isPublicStore) {
+    if (isProtectedRoute) {
       const url = request.nextUrl.clone()
       url.pathname = "/auth/login"
       return NextResponse.redirect(url)
@@ -83,7 +71,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Not logged in and trying to reach a protected app route -> send to login
-  if (!user && !isAuthRoute && !isPublicAsset && !isPublicStore) {
+  if (!user && isProtectedRoute) {
     const url = request.nextUrl.clone()
     url.pathname = "/auth/login"
     return redirectWithSupabaseCookies(supabaseResponse, url)
