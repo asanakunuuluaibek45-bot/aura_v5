@@ -140,10 +140,7 @@ export async function getSuperAdminShops(): Promise<ShopBillingRow[]> {
 
 /** Read-only platform directory. Only approved super_admin data reaches the UI. */
 export async function getPlatformShopDirectory(): Promise<AdminShopSummary[]> {
-  const { supabase } = await requireSuperAdmin()
-  const { data, error } = await supabase.rpc("superadmin_list_shops")
-  if (error) throw new Error(`Не удалось загрузить список магазинов: ${error.message}`)
-  return toAdminShopDirectory((data ?? []) as ShopBillingRow[])
+  return toAdminShopDirectory(await getSuperAdminShops())
 }
 
 /** Platform-wide account list; hard deletion is flagged when business history exists. */
@@ -275,6 +272,20 @@ export async function setShopFrozen(shopId: string, frozen: boolean): Promise<vo
     )
   }
   revalidatePath("/crm")
+  revalidatePath("/admin/shops")
+  revalidatePath(`/admin/shops/${encodeURIComponent(shopId)}`)
+}
+
+export async function resetShopProductUnitCounter(shopId: string): Promise<void> {
+  const { supabase, profile } = await requireSuperAdmin()
+  if (profile.shop_id === shopId) {
+    throw new Error("Счётчик глобального магазина платформы нельзя сбросить")
+  }
+
+  const { error } = await supabase.rpc("superadmin_reset_product_unit_counter", {
+    _shop_id: shopId,
+  })
+  if (error) throw new Error(`Не удалось обнулить счётчик карточек: ${error.message}`)
   revalidatePath("/admin/shops")
   revalidatePath(`/admin/shops/${encodeURIComponent(shopId)}`)
 }
