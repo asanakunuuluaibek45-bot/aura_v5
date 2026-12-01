@@ -54,7 +54,7 @@ test("shop cards open guarded Admin details with billing controls, not CRM links
   const detail = readFileSync(new URL("../app/admin/shops/[shopId]/page.tsx", import.meta.url), "utf8");
   const directory = readFileSync(new URL("../components/crm/admin/admin-shops-directory.tsx", import.meta.url), "utf8");
   const management = readFileSync(new URL("../components/crm/admin/admin-shop-management.tsx", import.meta.url), "utf8");
-  const migration = readFileSync(new URL("../supabase/migrations/026_product_unit_counter_reset.sql", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../supabase/migrations/028_product_unit_counter_reset.sql", import.meta.url), "utf8");
 
   assert.match(action, /getPlatformShopDirectory[\s\S]*?requireSuperAdmin\(\)/);
   assert.match(action, /export async function updateShopBilling[\s\S]*?requireSuperAdmin\(\)/);
@@ -93,7 +93,7 @@ test("shop hard deletion is separately confirmed and unavailable for the platfor
 test("product counter reset is limited to superadmins and preserves the usage ledger", () => {
   const action = readFileSync(new URL("../app/actions/superadmin.ts", import.meta.url), "utf8");
   const usage = readFileSync(new URL("../app/actions/product-units.ts", import.meta.url), "utf8");
-  const migration = readFileSync(new URL("../supabase/migrations/026_product_unit_counter_reset.sql", import.meta.url), "utf8");
+  const migration = readFileSync(new URL("../supabase/migrations/028_product_unit_counter_reset.sql", import.meta.url), "utf8");
   const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
 
   assert.match(action, /resetShopProductUnitCounter[\s\S]*?requireSuperAdmin\(\)/);
