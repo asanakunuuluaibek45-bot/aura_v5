@@ -76,6 +76,15 @@ function unwrap<T>(res: { data: T | null; error: any }, label: string): T | null
   return res.data
 }
 
+function isFrozenShopSettings(value: unknown): boolean {
+  return typeof value === 'object'
+    && value !== null
+    && (
+      ('is_frozen' in value && value.is_frozen === true)
+      || ('subscription_status' in value && value.subscription_status === 'frozen')
+    )
+}
+
 interface PullSpec {
   table: TableName
   /** Extra filter applied to the very first (initial) pull only. */
@@ -674,10 +683,7 @@ class SyncEngine {
       )
       const settings = unwrap(settingsRes as any, 'shop_settings')
       if (settings) await bulkPut('shop_settings', [settings])
-      this.setShopFrozen(
-        shopId,
-        Boolean(settings?.is_frozen || settings?.subscription_status === 'frozen'),
-      )
+      this.setShopFrozen(shopId, isFrozenShopSettings(settings))
 
       await this.pullTable({ table: 'metal_rates' }, { incremental: false })
 
@@ -831,10 +837,7 @@ class SyncEngine {
         )
         const settings = unwrap(settingsRes as any, 'shop_settings')
         if (settings) await bulkPut('shop_settings', [settings])
-        this.setShopFrozen(
-          shopId,
-          Boolean(settings?.is_frozen || settings?.subscription_status === 'frozen'),
-        )
+        this.setShopFrozen(shopId, isFrozenShopSettings(settings))
       }
 
       // Tell mounted screens to re-read local data — without this, new rows landed
