@@ -59,9 +59,7 @@ export function useNetworkOnline() {
   return online
 }
 
-/** Fail closed until hydration, then react to browser connectivity changes. */
+/** Actual network connectivity; a billing freeze only changes what the UI presents. */
 export function useOnline() {
-  const online = useNetworkOnline()
-  const frozen = useShopFrozen()
-  return online && !frozen
+  return useNetworkOnline()
 }

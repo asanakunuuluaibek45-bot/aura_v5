@@ -1,6 +1,6 @@
 "use client"
 
-import { useOnline } from "@/hooks/use-online"
+import { useOnline, useShopFrozen } from "@/hooks/use-online"
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import dynamic from "next/dynamic"
 import type { Product, Sale } from "@/lib/types"
@@ -108,6 +108,7 @@ export function SkladScreen({
   onFocusProductHandled?: (productId: string) => void
 }) {
   const online = useOnline()
+  const shopFrozen = useShopFrozen()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const printerConnection = usePrinterConnection()
@@ -419,6 +420,10 @@ export function SkladScreen({
   }
 
   const onAdd = () => {
+    if (shopFrozen) {
+      toast.error("Добавление товаров отключено из-за неоплаты")
+      return
+    }
     if (!navigator.onLine) return
     labelReturnScrollY.current = window.scrollY
     setEditing(null)
@@ -426,6 +431,10 @@ export function SkladScreen({
   }
 
   const onEdit = (p: Product) => {
+    if (shopFrozen) {
+      toast.error("Изменение товаров отключено из-за неоплаты")
+      return
+    }
     if (!navigator.onLine) return
     labelReturnScrollY.current = window.scrollY
     setEditing(p)
@@ -433,6 +442,10 @@ export function SkladScreen({
   }
 
   const onDelete = async (p: Product) => {
+    if (shopFrozen) {
+      toast.error("Удаление товаров отключено из-за неоплаты")
+      return
+    }
     if (!navigator.onLine || !confirm(`Удалить «${p.name}»?`)) return
     try {
       if (!navigator.onLine) throw new Error("Для удаления товара требуется интернет")
@@ -462,7 +475,7 @@ export function SkladScreen({
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           {hasMultiBranchAccess(branchContext) && <BranchTransferDialog context={branchContext} />}
           {showAdd && (
-            <Button disabled={!online} onClick={onAdd} className="gap-1.5 w-full sm:w-auto disabled:grayscale">
+            <Button disabled={!online || shopFrozen} onClick={onAdd} title={shopFrozen ? "Добавление товаров отключено из-за неоплаты" : undefined} className="gap-1.5 w-full sm:w-auto disabled:grayscale">
               <Plus className="h-4 w-4" />
               Добавить товар
             </Button>
@@ -505,7 +518,7 @@ export function SkladScreen({
           canSeePurchasePrice={canSeePurchasePrice}
           isAdmin={isAdmin}
           onPrint={onPrintLabel}
-          mutationsDisabled={!online}
+          mutationsDisabled={!online || shopFrozen}
           onEdit={onEdit}
           onDelete={(id) => {
             const p = products.find((item) => item.id === id)
@@ -586,7 +599,7 @@ export function SkladScreen({
                     <ActionButtons
                       p={p}
                       isAdmin={isAdmin}
-                      mutationsDisabled={!online}
+                      mutationsDisabled={!online || shopFrozen}
                       onPrint={onPrintLabel}
                       onEdit={onEdit}
                        onDelete={onDelete}

@@ -1,12 +1,11 @@
--- A frozen shop keeps its cached/offline experience, but no tenant write may
--- reach the server. Queued local operations remain untouched for later sync.
+-- A frozen shop only simulates offline mode for product-catalog changes.
+-- Sales, returns, cash operations and other business writes continue to sync.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 CREATE OR REPLACE FUNCTION public.block_frozen_shop_write()
 RETURNS trigger
 LANGUAGE plpgsql
-SECURITY DEFINER
 SET search_path TO ''
 AS $$
 DECLARE
@@ -47,9 +46,23 @@ BEGIN
     WHERE settings.shop_id = ANY(v_shop_ids)
       AND (settings.is_frozen OR settings.subscription_status = 'frozen')
   ) THEN
-    RAISE EXCEPTION USING
-      ERRCODE = 'P0001',
-      MESSAGE = 'SHOP_FROZEN: Из-за неоплаты изменения магазина временно приостановлены.';
+    IF TG_OP IN ('INSERT', 'DELETE') THEN
+      RAISE EXCEPTION USING
+        ERRCODE = 'P0001',
+        MESSAGE = 'SHOP_FROZEN: Из-за неоплаты изменения товаров временно приостановлены.';
+    END IF;
+
+    -- Direct authenticated writes are catalog edits. The SECURITY DEFINER
+    -- sale, return and branch-transfer RPCs may still update operational fields.
+    IF current_user IN ('authenticated', 'anon')
+       OR NEW.deleted_at IS DISTINCT FROM OLD.deleted_at
+       OR (to_jsonb(OLD) - ARRAY['status', 'current_location_shop_id', 'updated_at'])
+          IS DISTINCT FROM
+          (to_jsonb(NEW) - ARRAY['status', 'current_location_shop_id', 'updated_at']) THEN
+      RAISE EXCEPTION USING
+        ERRCODE = 'P0001',
+        MESSAGE = 'SHOP_FROZEN: Из-за неоплаты изменения товаров временно приостановлены.';
+    END IF;
   END IF;
 
   IF TG_OP = 'DELETE' THEN
@@ -59,36 +72,31 @@ BEGIN
 END;
 $$;
 
--- Protect every shop-scoped table, including tables written by SECURITY
--- DEFINER RPCs. User profiles and announcement read receipts remain editable.
+-- Remove the broad guard if this migration was ever applied before. Only
+-- catalog inserts/deletes/edits are restricted; financial and sales tables stay
+-- writable, and SECURITY DEFINER RPCs may adjust product sale/stock state.
 DO $$
 DECLARE
   v_table record;
 BEGIN
   FOR v_table IN
-    SELECT DISTINCT c.table_name
-    FROM information_schema.columns AS c
-    JOIN information_schema.tables AS t
-      ON t.table_schema = c.table_schema
-     AND t.table_name = c.table_name
-    WHERE c.table_schema = 'public'
-      AND t.table_type = 'BASE TABLE'
-      AND c.column_name IN ('shop_id', 'current_location_shop_id', 'from_shop_id', 'to_shop_id')
-      AND c.table_name NOT IN ('profiles', 'announcement_view_state')
+    SELECT DISTINCT event_object_table AS table_name
+    FROM information_schema.triggers
+    WHERE event_object_schema = 'public'
+      AND trigger_name = 'frozen_shop_write_guard'
   LOOP
     EXECUTE format(
       'DROP TRIGGER IF EXISTS frozen_shop_write_guard ON public.%I',
       v_table.table_name
     );
-    EXECUTE format(
-      'CREATE TRIGGER frozen_shop_write_guard
-       BEFORE INSERT OR UPDATE OR DELETE ON public.%I
-       FOR EACH ROW EXECUTE FUNCTION public.block_frozen_shop_write()',
-      v_table.table_name
-    );
   END LOOP;
 END;
 $$;
+
+DROP TRIGGER IF EXISTS frozen_shop_write_guard ON public.products;
+CREATE TRIGGER frozen_shop_write_guard
+  BEFORE INSERT OR UPDATE OR DELETE ON public.products
+  FOR EACH ROW EXECUTE FUNCTION public.block_frozen_shop_write();
 
 CREATE OR REPLACE FUNCTION public.superadmin_set_shop_frozen(_shop_id uuid, _frozen boolean)
 RETURNS void
@@ -139,15 +147,15 @@ BEGIN
       (shop_id, recipient_profile_id, created_by, title, message)
     VALUES
       (_shop_id, NULL, auth.uid(),
-       'Доступ к магазину приостановлен',
-       'Из-за неоплаты изменения в магазине временно приостановлены. Сохранённые данные остаются доступными для просмотра. После оплаты доступ восстановит администрация платформы.');
+       'Ограничено изменение товаров',
+       'Из-за неоплаты добавление, изменение и удаление товаров отключены. Продажи, возвраты, касса и денежные операции продолжают работать и сохраняются на сервере.');
   ELSIF NOT _frozen AND v_was_frozen THEN
     INSERT INTO public.store_notifications
       (shop_id, recipient_profile_id, created_by, title, message)
     VALUES
       (_shop_id, NULL, auth.uid(),
-       'Доступ к магазину восстановлен',
-       'Доступ восстановлен. Изменения и операции, сохранённые в локальной очереди, снова могут синхронизироваться.');
+       'Изменение товаров восстановлено',
+       'Ограничения сняты. Добавление, изменение и удаление товаров снова доступны.');
   END IF;
 END;
 $$;

@@ -174,6 +174,27 @@ test("overlapping flush triggers send once and release the lock after failure", 
   assert.equal(engine.outboxFlushing, false)
 })
 
+test("frozen shops still send queued sales, returns, and cash operations", async () => {
+  for (const entity of ["sales", "sale_returns", "cash_operations"]) {
+    const { engine, events } = makeEngine({
+      getDueOutboxItems: async () => [{
+        id: "queue-1",
+        client_op_id: "operation-1",
+        shop_id: "shop-1",
+        entity,
+        op_type: "server_mutation",
+        payload: {},
+      }],
+    })
+    engine.setShopFrozen("shop-1", true)
+    engine.pushItem = async () => {}
+
+    await engine.flushOutbox()
+
+    assert.deepEqual(events.completed, ["queue-1"], entity)
+  }
+})
+
 function makeReturnEngine(rpcResult) {
   const mutations = []
   const stores = Object.fromEntries(["sale_returns", "cash_operations"].map((name) => [name, {

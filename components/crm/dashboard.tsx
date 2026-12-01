@@ -218,19 +218,6 @@ export function Dashboard({
     setActiveScreen(screen)
   }, [screen])
 
-  useEffect(() => {
-    const currentScreen = activeScreenRef.current
-    if (
-      !shopFrozen ||
-      isOfflineSection(currentScreen) ||
-      currentScreen === "notifications" ||
-      currentScreen === "announcements"
-    ) return
-    setActiveScreen("kassa")
-    window.history.replaceState({ [CRM_HISTORY_KEY]: "kassa" }, "", SCREEN_PATHS.kassa)
-    toast.info("Изменения приостановлены из-за неоплаты — открыт локальный режим")
-  }, [shopFrozen])
-
   // This ledger can contain the store's full history. Keep it off the first
   // POS/cash-screen response and request it only when an admin opens Suppliers.
   // Do not depend on supplierDebtLoading: setting it would run cleanup and
@@ -313,8 +300,7 @@ export function Dashboard({
   /** Переключение экрана: переход по отдельному URL. */
   const handleScreenChange = useCallback(
     (next: ScreenId) => {
-      const canOpenNotifications = shopFrozen && navigator.onLine && (next === "notifications" || next === "announcements")
-      if ((!isOnline || shopFrozen) && !isOfflineSection(next) && !canOpenNotifications) {
+      if (!isOnline && !isOfflineSection(next)) {
         toast.info("Этот раздел доступен только с интернетом")
         return
       }
@@ -322,7 +308,7 @@ export function Dashboard({
       setActiveScreen(next)
       window.history.pushState({ [CRM_HISTORY_KEY]: next }, "", SCREEN_PATHS[next])
     },
-    [isOnline, shopFrozen],
+    [isOnline],
   )
 
   /**
@@ -462,9 +448,9 @@ export function Dashboard({
           <div className="mx-auto flex w-full max-w-7xl items-start gap-3">
             <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="font-semibold">Магазин временно работает в офлайн-режиме</p>
+              <p className="font-semibold">Включён режим имитации офлайн-доступа</p>
               <p className="mt-0.5 text-sm leading-relaxed">
-                Доступ к изменению товаров приостановлен из-за неоплаты. Доступные офлайн-операции сохраняются локально и синхронизируются после восстановления доступа.
+                Из-за неоплаты добавление, изменение и удаление товаров отключены. Продажи, возвраты, касса и денежные операции продолжают работать и сохраняются на сервере.
               </p>
             </div>
           </div>

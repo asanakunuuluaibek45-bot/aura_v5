@@ -1,6 +1,6 @@
 "use client"
 
-import { useOnline } from "@/hooks/use-online"
+import { useOnline, useShopFrozen } from "@/hooks/use-online"
 import { useEffect, useState, useTransition } from "react"
 import type { Product } from "@/lib/types"
 import { createProduct, updateProduct, type ProductInput } from "@/app/actions/products"
@@ -40,6 +40,7 @@ export function ProductDialog({
   onPrintLabel?: (product: Product) => void | Promise<void>
 }) {
   const online = useOnline()
+  const shopFrozen = useShopFrozen()
   const router = useRouter()
   const [, startTransition] = useTransition()
   const [saving, setSaving] = useState(false)
@@ -81,6 +82,10 @@ export function ProductDialog({
   }, [open, product])
 
   const submit = async (printAfterSave = false) => {
+    if (shopFrozen) {
+      toast.error("Из-за неоплаты добавление и изменение товаров отключены")
+      return
+    }
     if (!navigator.onLine || saving) {
       toast.error("Для изменения товаров требуется интернет")
       return
@@ -407,12 +412,17 @@ export function ProductDialog({
           </div>
         </div>
 
+        {shopFrozen && (
+          <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            Из-за неоплаты добавление, изменение и удаление товаров отключены. Продажи и касса продолжают работать.
+          </p>
+        )}
         <DialogFooter className="gap-2 sm:justify-between">
           <div className={cn("grid w-full grid-cols-2 gap-2 sm:w-auto", !product && onPrintLabel && "sm:grid-cols-3")}>
             <Button type="button" variant="outline" disabled={saving} onClick={cancel}>
               Отмена
             </Button>
-            <Button type="button" onClick={() => void submit()} disabled={saving || !online}>
+            <Button type="button" onClick={() => void submit()} disabled={saving || !online || shopFrozen}>
               {saving ? (
                 <span className="flex items-center gap-2">
                   <InlineLoader />
@@ -428,7 +438,7 @@ export function ProductDialog({
                 variant="secondary"
                 className="col-span-2 sm:col-span-1"
                 onClick={() => void submit(true)}
-                disabled={saving || !online}
+                disabled={saving || !online || shopFrozen}
               >
                 {saving ? (
                   <span className="flex items-center gap-2">

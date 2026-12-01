@@ -220,7 +220,7 @@ class SyncEngine {
     }
     // Never send queued writes until the current shop's freeze state has been
     // checked against the server at least once in this session.
-    if (this.isOnline && !this.isShopFrozen && this.shopFreezeStateVerified) {
+    if (this.isOnline && this.shopFreezeStateVerified) {
       this.flushOutbox()
     }
   }
@@ -295,7 +295,7 @@ class SyncEngine {
     }
     void (async () => {
       await this.runDeltaSync()
-      if (!this.isShopFrozen && this.shopFreezeStateVerified) {
+      if (this.shopFreezeStateVerified) {
         await this.flushOutbox({ forceRetry: true })
       }
     })()
@@ -962,7 +962,7 @@ class SyncEngine {
   }
 
   private async flushOutboxBatch(forceRetry = false) {
-    if (!this.isOnline || !this.activeShopId || this.stopped || this.isShopFrozen || !this.shopFreezeStateVerified) return
+    if (!this.isOnline || !this.activeShopId || this.stopped || !this.shopFreezeStateVerified) return
     const shopId = this.activeShopId
 
     await recoverRetryableOutboxItems(shopId, forceRetry)
