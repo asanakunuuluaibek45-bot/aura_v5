@@ -100,6 +100,9 @@ class SyncEngine {
   private outboxFlushing = false
   private isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true
   private activeShopId: string | null = null
+  private freezeStateShopId: string | null = null
+  private isShopFrozen = false
+  private shopFreezeStateVerified = false
   private syncTimer: any = null
   private outboxTimer: any = null
   private pullRetryTimer: any = null
@@ -157,6 +160,11 @@ class SyncEngine {
 
     this.stopped = false
     this.isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true
+    if (this.freezeStateShopId !== shopId) {
+      this.freezeStateShopId = shopId
+      this.isShopFrozen = false
+      this.shopFreezeStateVerified = false
+    }
     this.bindListeners()
 
     const previousShop = this.activeShopId
@@ -189,7 +197,6 @@ class SyncEngine {
     this.startPeriodicSync()
     this.startStalenessWatch()
     this.startRealtime(shopId)
-    this.flushOutbox()
 
     // A rebuilt IndexedDB cannot be trusted as a baseline → do a full pull instead
     // of a delta.
@@ -201,6 +208,11 @@ class SyncEngine {
       await this.runInitialSync()
     } else {
       await this.runDeltaSync()
+    }
+    // Never send queued writes until the current shop's freeze state has been
+    // checked against the server at least once in this session.
+    if (this.isOnline && !this.isShopFrozen && this.shopFreezeStateVerified) {
+      this.flushOutbox()
     }
   }
 
@@ -225,6 +237,31 @@ class SyncEngine {
     return this.activeShopId
   }
 
+  public setShopFrozen(shopId: string | null, frozen: boolean) {
+    if (!shopId) return
+    if (this.freezeStateShopId !== shopId) {
+      this.freezeStateShopId = shopId
+      this.isShopFrozen = false
+      this.shopFreezeStateVerified = false
+    }
+    const changed = this.isShopFrozen !== frozen
+    this.isShopFrozen = frozen
+    this.shopFreezeStateVerified = true
+    updateSyncState({
+      scopeShopId: shopId,
+      status: frozen ? 'offline' : this.isOnline ? 'idle' : 'offline',
+      phaseLabel: frozen ? 'Доступ приостановлен' : this.isOnline ? 'Подключено' : 'Офлайн',
+    })
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('aura:shop_freeze_changed', {
+        detail: { shopId, frozen },
+      }))
+    }
+    if (changed && !frozen && this.activeShopId === shopId && this.isOnline) {
+      this.scheduleOutboxFlush(0)
+    }
+  }
+
   public handleOnlineState(online: boolean) {
     this.isOnline = online
     if (!online) {
@@ -232,7 +269,10 @@ class SyncEngine {
       updateSyncState({ status: 'offline', phaseLabel: 'Офлайн', isStale: true })
       return
     }
-    updateSyncState({ status: 'idle', phaseLabel: 'Подключено' })
+    updateSyncState({
+      status: this.isShopFrozen ? 'offline' : 'idle',
+      phaseLabel: this.isShopFrozen ? 'Доступ приостановлен' : 'Подключено',
+    })
     this.pullFailures = 0
     if (this.activeShopId && !this.stopped && !this.draining) this.startRealtime(this.activeShopId)
     this.triggerSync()
@@ -244,8 +284,12 @@ class SyncEngine {
       updateSyncState({ status: 'offline', phaseLabel: 'Офлайн (нет сети)', isStale: true })
       return
     }
-    this.runDeltaSync()
-    this.flushOutbox({ forceRetry: true })
+    void (async () => {
+      await this.runDeltaSync()
+      if (!this.isShopFrozen && this.shopFreezeStateVerified) {
+        await this.flushOutbox({ forceRetry: true })
+      }
+    })()
   }
 
   /** Instant updates: any change in the cloud for this shop triggers a delta pull. */
@@ -630,6 +674,10 @@ class SyncEngine {
       )
       const settings = unwrap(settingsRes as any, 'shop_settings')
       if (settings) await bulkPut('shop_settings', [settings])
+      this.setShopFrozen(
+        shopId,
+        Boolean(settings?.is_frozen || settings?.subscription_status === 'frozen'),
+      )
 
       await this.pullTable({ table: 'metal_rates' }, { incremental: false })
 
@@ -703,7 +751,7 @@ class SyncEngine {
 
       const outboxSummary = await getOutboxStatusSummary(shopId)
       updateSyncState({
-        status: outboxSummary.needsAttentionCount > 0 ? 'error' : outboxSummary.pendingCount > 0 ? 'syncing' : 'synced',
+        status: this.isShopFrozen ? 'offline' : outboxSummary.needsAttentionCount > 0 ? 'error' : outboxSummary.pendingCount > 0 ? 'syncing' : 'synced',
         percent: 100,
         priorityPhase: 4,
         currentTask: null,
@@ -711,6 +759,7 @@ class SyncEngine {
         lastError: null,
         isStale: false,
         ...outboxStatePatch(outboxSummary),
+        ...(this.isShopFrozen ? { phaseLabel: 'Доступ приостановлен' } : {}),
         scopeShopId: shopId,
       })
     } catch (err: any) {
@@ -782,6 +831,10 @@ class SyncEngine {
         )
         const settings = unwrap(settingsRes as any, 'shop_settings')
         if (settings) await bulkPut('shop_settings', [settings])
+        this.setShopFrozen(
+          shopId,
+          Boolean(settings?.is_frozen || settings?.subscription_status === 'frozen'),
+        )
       }
 
       // Tell mounted screens to re-read local data — without this, new rows landed
@@ -794,13 +847,14 @@ class SyncEngine {
       this.notifyServiceWorker({ type: 'AURA_CLOUD_REACHABLE' })
       const outboxSummary = await getOutboxStatusSummary(shopId)
       updateSyncState({
-        status: outboxSummary.needsAttentionCount > 0 ? 'error' : outboxSummary.pendingCount > 0 ? 'syncing' : 'synced',
+        status: this.isShopFrozen ? 'offline' : outboxSummary.needsAttentionCount > 0 ? 'error' : outboxSummary.pendingCount > 0 ? 'syncing' : 'synced',
         percent: 100,
         currentTask: null,
         lastSuccessAt: new Date().toISOString(),
         lastError: null,
         isStale: false,
         ...outboxStatePatch(outboxSummary),
+        ...(this.isShopFrozen ? { phaseLabel: 'Доступ приостановлен' } : {}),
         scopeShopId: shopId,
       })
     } catch (err: any) {
@@ -905,7 +959,7 @@ class SyncEngine {
   }
 
   private async flushOutboxBatch(forceRetry = false) {
-    if (!this.isOnline || !this.activeShopId || this.stopped) return
+    if (!this.isOnline || !this.activeShopId || this.stopped || this.isShopFrozen || !this.shopFreezeStateVerified) return
     const shopId = this.activeShopId
 
     await recoverRetryableOutboxItems(shopId, forceRetry)

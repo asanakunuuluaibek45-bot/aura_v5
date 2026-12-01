@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState, useTransition } from "react"
-import { useOnline } from "@/hooks/use-online"
+import { useNetworkOnline } from "@/hooks/use-online"
 import type { StoreNotification } from "@/lib/types"
 import {
   getStoreNotifications,
@@ -14,7 +14,7 @@ import { toast } from "sonner"
 const STORE_NOTIFICATION_POLL_MS = 60_000
 
 export function useStoreNotifications() {
-  const online = useOnline()
+  const online = useNetworkOnline()
   const [items, setItems] = useState<StoreNotification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [isLoading, setIsLoading] = useState(true)

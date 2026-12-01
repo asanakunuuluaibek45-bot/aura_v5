@@ -5105,3 +5105,4 @@ GRANT EXECUTE ON FUNCTION public.superadmin_update_marketplace_settings(text, uu
 \ir migrations/024_branch_transfer_scan_access.sql
 \ir migrations/025_reload_postgrest_schema_cache.sql
 \ir migrations/028_product_unit_counter_reset.sql
+\ir migrations/029_shop_freeze_read_only.sql

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useOnline } from "@/hooks/use-online"
+import { useNetworkOnline, useOnline } from "@/hooks/use-online"
 import type { Profile, Role } from "@/lib/types"
 import type { ScreenId } from "@/components/crm/app-nav"
 import type { BranchContext } from "@/lib/supabase/current-shop"
@@ -58,6 +58,7 @@ export function AppHeader({
   onNavigate: (screen: ScreenId) => void
 }) {
   const online = useOnline()
+  const networkOnline = useNetworkOnline()
 
   const goTo = (screen: ScreenId) => {
     onNavigate(screen)
@@ -136,7 +137,7 @@ export function AppHeader({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          {online
+          {networkOnline
             ? profile.role === "super_admin"
               ? <NotificationBell visible onSeeAll={onOpenNotifications} />
               : <StoreNotificationBell key={profile.id} onSeeAll={onOpenNotifications} />

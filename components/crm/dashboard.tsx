@@ -3,6 +3,8 @@
 import { isOfflineSection } from "@/lib/offline-sections"
 import { memo, useMemo, useState, useEffect, useRef, useCallback } from "react"
 import dynamic from "next/dynamic"
+import { WifiOff } from "lucide-react"
+import { useOnline, useShopFrozen } from "@/hooks/use-online"
 import type { Customer, Product, Profile, Role, Sale, SaleReturn } from "@/lib/types"
 import { AppHeader } from "@/components/crm/app-header"
 import { SiteHelp } from "@/components/crm/site-help"
@@ -195,23 +197,19 @@ export function Dashboard({
   const isAdmin = viewRole === "admin" || viewRole === "super_admin"
   const isSuperAdmin = profile.role === "super_admin"
   const activeShopId = profile.shop_id
-  const [isOnline, setIsOnline] = useState(true)
+  const isOnline = useOnline()
+  const shopFrozen = useShopFrozen()
 
   useEffect(() => {
-    const handleOnline = () => setIsOnline(true)
     const handleOffline = () => {
-      setIsOnline(false)
       if (!isOfflineSection(activeScreenRef.current)) {
         setActiveScreen("kassa")
         window.history.replaceState({ [CRM_HISTORY_KEY]: "kassa" }, "", SCREEN_PATHS.kassa)
         toast.info("Нет интернета — открыта офлайн-касса")
       }
     }
-    setIsOnline(navigator.onLine)
-    window.addEventListener("online", handleOnline)
     window.addEventListener("offline", handleOffline)
     return () => {
-      window.removeEventListener("online", handleOnline)
       window.removeEventListener("offline", handleOffline)
     }
   }, [])
@@ -219,6 +217,19 @@ export function Dashboard({
   useEffect(() => {
     setActiveScreen(screen)
   }, [screen])
+
+  useEffect(() => {
+    const currentScreen = activeScreenRef.current
+    if (
+      !shopFrozen ||
+      isOfflineSection(currentScreen) ||
+      currentScreen === "notifications" ||
+      currentScreen === "announcements"
+    ) return
+    setActiveScreen("kassa")
+    window.history.replaceState({ [CRM_HISTORY_KEY]: "kassa" }, "", SCREEN_PATHS.kassa)
+    toast.info("Изменения приостановлены из-за неоплаты — открыт локальный режим")
+  }, [shopFrozen])
 
   // This ledger can contain the store's full history. Keep it off the first
   // POS/cash-screen response and request it only when an admin opens Suppliers.
@@ -266,6 +277,7 @@ export function Dashboard({
     shopId: localShopId,
     businessId: branchContext.businessId,
     enabled: Boolean(localShopId),
+    shopFrozen,
     products,
     sales,
     returns,
@@ -301,7 +313,8 @@ export function Dashboard({
   /** Переключение экрана: переход по отдельному URL. */
   const handleScreenChange = useCallback(
     (next: ScreenId) => {
-      if (!navigator.onLine && !isOfflineSection(next)) {
+      const canOpenNotifications = shopFrozen && navigator.onLine && (next === "notifications" || next === "announcements")
+      if ((!isOnline || shopFrozen) && !isOfflineSection(next) && !canOpenNotifications) {
         toast.info("Этот раздел доступен только с интернетом")
         return
       }
@@ -309,7 +322,7 @@ export function Dashboard({
       setActiveScreen(next)
       window.history.pushState({ [CRM_HISTORY_KEY]: next }, "", SCREEN_PATHS[next])
     },
-    [],
+    [isOnline, shopFrozen],
   )
 
   /**
@@ -441,6 +454,22 @@ export function Dashboard({
         }}
         onNavigate={handleScreenChange}
       />
+      {shopFrozen && (
+        <div
+          role="status"
+          className="border-b border-amber-300/60 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 md:px-6"
+        >
+          <div className="mx-auto flex w-full max-w-7xl items-start gap-3">
+            <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-semibold">Магазин временно работает в офлайн-режиме</p>
+              <p className="mt-0.5 text-sm leading-relaxed">
+                Доступ к изменению товаров приостановлен из-за неоплаты. Доступные офлайн-операции сохраняются локально и синхронизируются после восстановления доступа.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
 <AppNav
   screen={activeScreen}
