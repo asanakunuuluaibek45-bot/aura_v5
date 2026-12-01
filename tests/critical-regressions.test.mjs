@@ -35,7 +35,12 @@ test("public QR routes bypass auth, but /stores and /crm remain protected", () =
 })
 
 test("shop marketing page is public while CRM stays protected", async () => {
+  const isProtectedAppRoute = loadSource(
+    "lib/supabase/protected-app-route.ts",
+    "isProtectedAppRoute",
+  )
   const updateSession = loadSource("lib/supabase/proxy.ts", "updateSession", {
+    isProtectedAppRoute,
     NextResponse: {
       next: () => ({ kind: "next" }),
       redirect: (url) => ({ kind: "redirect", pathname: url.pathname }),
@@ -52,6 +57,7 @@ test("shop marketing page is public while CRM stays protected", async () => {
 
   assert.deepEqual(await updateSession(requestFor("/for-shops")), { kind: "next" })
   assert.deepEqual(await updateSession(requestFor("/for-shops/details")), { kind: "next" })
+  assert.deepEqual(await updateSession(requestFor("/&")), { kind: "next" })
   assert.deepEqual(await updateSession(requestFor("/crm/pos")), {
     kind: "redirect",
     pathname: "/auth/login",

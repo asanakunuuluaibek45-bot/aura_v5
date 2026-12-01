@@ -11,7 +11,8 @@ const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono"
 const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair" })
 
 export const metadata: Metadata = {
-  title: "GOLDUCHET — Управление ювелирным магазином",
+  metadataBase: new URL("https://www.golduchet.com"),
+  title: "GOLDUCHET — Управление ювелирным магазином (Local-First)",
   description: "Касса и основные операции GOLDUCHET доступны офлайн после первичной загрузки каталога; изменения синхронизируются при подключении.",
   icons: {
     icon: [{ url: "/favicon.svg?v=golduchet-1", type: "image/svg+xml" }, { url: "/favicon.ico" }],

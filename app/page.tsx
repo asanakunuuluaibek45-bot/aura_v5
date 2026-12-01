@@ -22,6 +22,7 @@ export const metadata: Metadata = {
   title: "GOLDUCHET — маркетплейс ювелирных магазинов и CRM",
   description:
     "GOLDUCHET объединяет витрины ювелирных магазинов и CRM для учёта: склад, касса, этикетки и бонусы продавцов.",
+  alternates: { canonical: "/" },
   openGraph: {
     title: "GOLDUCHET — маркетплейс ювелирных магазинов и CRM",
     description: "Витрины ювелирных магазинов и CRM для учёта: склад, касса, этикетки, бонусы.",
