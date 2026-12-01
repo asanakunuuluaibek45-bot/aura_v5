@@ -104,5 +104,5 @@ test("product counter reset is limited to superadmins and preserves the usage le
   assert.match(migration, /The platform shop counter cannot be reset/);
   assert.match(migration, /ON DELETE CASCADE/);
   assert.doesNotMatch(migration, /DELETE FROM public\.product_unit_usage/);
-  assert.match(schema, /\\ir migrations\/026_product_unit_counter_reset\.sql/);
+  assert.match(schema, /\\ir migrations\/028_product_unit_counter_reset\.sql/);
 });
