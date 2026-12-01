@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { ArrowUpRight, ChevronLeft, ChevronRight, Search, Store } from "lucide-react"
+import { ArrowUpRight, Search, Store } from "lucide-react"
 import type { PublicShop } from "@/app/actions/shops"
+import { Pagination } from "@/components/public/marketplace/pagination"
 
 const SHOPS_PER_PAGE = 6
 
@@ -71,46 +72,12 @@ export function ShopDirectory({ shops }: { shops: PublicShop[] }) {
               </Link>
             ))}
           </div>
-          {pageCount > 1 && (
-            <nav aria-label="Страницы магазинов" className="mt-6 flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPage(currentPage - 1)}
-                disabled={currentPage === 1}
-                aria-label="Предыдущая страница"
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-sm transition hover:border-primary/50 disabled:pointer-events-none disabled:opacity-40"
-              >
-                <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-                <span>Назад</span>
-              </button>
-              {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => (
-                <button
-                  key={pageNumber}
-                  type="button"
-                  onClick={() => setPage(pageNumber)}
-                  aria-label={`Страница ${pageNumber}`}
-                  aria-current={currentPage === pageNumber ? "page" : undefined}
-                  className={`h-9 min-w-9 rounded-lg border px-2 text-sm transition ${
-                    currentPage === pageNumber
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border hover:border-primary/50"
-                  }`}
-                >
-                  {pageNumber}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setPage(currentPage + 1)}
-                disabled={currentPage === pageCount}
-                aria-label="Следующая страница"
-                className="inline-flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-sm transition hover:border-primary/50 disabled:pointer-events-none disabled:opacity-40"
-              >
-                <span>Вперёд</span>
-                <ChevronRight aria-hidden="true" className="h-4 w-4" />
-              </button>
-            </nav>
-          )}
+          <Pagination
+            currentPage={currentPage}
+            totalPages={pageCount}
+            onPageChange={setPage}
+            ariaLabel="Страницы магазинов"
+          />
         </>
       ) : (
         <p className="mt-6 rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
