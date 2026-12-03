@@ -583,7 +583,7 @@ export function ClientsScreen({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1 pt-1 border-t border-border/60">
+                <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-border/60">
                   {(c.purchase_count ?? 0) > 0 && (
                     <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-primary" onClick={() => setHistoryClient(c)}>
                       <History className="h-3.5 w-3.5" />История

@@ -642,7 +642,7 @@ export function KassaScreen({
         <Button
           onClick={scrollToTop}
           size="icon"
-          className="fixed bottom-6 right-6 z-[50] h-10 w-10 rounded-full shadow-2xl transition-all duration-300 animate-in fade-in zoom-in-75 active:scale-90"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+7rem)] right-6 z-[50] h-10 w-10 rounded-full shadow-2xl transition-all duration-300 animate-in fade-in zoom-in-75 active:scale-90 sm:bottom-6"
           aria-label="Наверх"
         >
           <ArrowUp className="h-5 w-5" />
