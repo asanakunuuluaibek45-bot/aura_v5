@@ -39,7 +39,7 @@ test("frozen shops cannot add, edit, or delete products even with a live network
   assert.doesNotThrow(() => requireStockConnection(true, false));
 });
 
-test("frozen shops simulate offline mode without blocking sales or cash", () => {
+test("frozen shops explain non-payment without suggesting offline simulation", () => {
   const dashboard = read("../components/crm/dashboard.tsx");
   const productRecord = read("../lib/local-db/product-record.ts");
   const productDialog = read("../components/crm/screens/sklad/add-edit-Product/product-dialog.tsx");
@@ -48,8 +48,9 @@ test("frozen shops simulate offline mode without blocking sales or cash", () => 
   const title = read("../app/layout.tsx");
   const management = read("../components/crm/admin/admin-shop-management.tsx");
 
-  assert.match(dashboard, /Включён режим имитации офлайн-доступа/);
-  assert.match(dashboard, /Продажи, возвраты, касса и денежные операции продолжают работать и сохраняются на сервере/);
+  assert.match(dashboard, /Магазин заморожен из-за неоплаты/);
+  assert.match(dashboard, /Мы не стали блокировать продажи и кассу, чтобы вы могли продолжить работу — пожалуйста, погасите задолженность/);
+  assert.doesNotMatch(dashboard, /имитации офлайн-доступа/);
   assert.match(productRecord, /requireStockConnection\([^;]+input\.shopFrozen/);
   assert.match(productDialog, /disabled=\{saving \|\| !online \|\| shopFrozen\}/);
   assert.match(online, /export function useOnline\(\)\s*\{\s*return useNetworkOnline\(\)/);

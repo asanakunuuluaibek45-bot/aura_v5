@@ -48,3 +48,16 @@ test("only the guarded super-admin page can review requests", () => {
   assert.match(component, /Одобрить/)
   assert.match(component, /Отклонить/)
 })
+
+test("pending branch requests notify super-admins and show a live count", () => {
+  const layout = read("../app/admin/layout.tsx")
+  const action = read("../app/actions/superadmin.ts")
+  const nav = read("../components/crm/admin/admin-nav.tsx")
+
+  assert.match(action, /getBranchCreationRequestNotificationState[\s\S]*?status === "pending"/)
+  assert.match(layout, /initialPendingBranchCount=\{branchRequestState\.pendingCount\}/)
+  assert.match(nav, /setInterval\([\s\S]*?30_000/)
+  assert.match(nav, /toast\.info\("Поступил новый запрос на открытие филиала"/)
+  assert.match(nav, /pendingBranchCount > 0/)
+  assert.match(nav, /href="\/admin\/branch-requests"/)
+})

@@ -1,12 +1,25 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { ArrowLeft, Bell, LayoutDashboard, MapPin, Megaphone, ShieldCheck, ShoppingBag, Store, Users } from "lucide-react"
+import { getBranchCreationRequestNotificationState } from "@/app/actions/superadmin"
 import { cn } from "@/lib/utils"
+import { toast } from "sonner"
 
-export function AdminNav() {
+export function AdminNav({
+  initialPendingBranchCount,
+  initialLatestPendingRequestId,
+}: {
+  initialPendingBranchCount: number
+  initialLatestPendingRequestId: string | null
+}) {
   const pathname = usePathname()
+  const router = useRouter()
+  const [pendingBranchCount, setPendingBranchCount] = useState(initialPendingBranchCount)
+  const pendingBranchCountRef = useRef(initialPendingBranchCount)
+  const latestPendingRequestIdRef = useRef(initialLatestPendingRequestId)
   const onOverview = pathname === "/admin"
   const onShops = pathname.startsWith("/admin/shops")
   const onBranchRequests = pathname.startsWith("/admin/branch-requests")
@@ -14,6 +27,45 @@ export function AdminNav() {
   const onAnnouncements = pathname.startsWith("/admin/announcements")
   const onNotifications = pathname.startsWith("/admin/notifications")
   const onMarketplace = pathname.startsWith("/admin/marketplace")
+
+  useEffect(() => {
+    let mounted = true
+    const refreshBranchRequests = async () => {
+      try {
+        const nextState = await getBranchCreationRequestNotificationState()
+        if (!mounted) return
+
+        const hasNewRequest =
+          nextState.pendingCount > pendingBranchCountRef.current ||
+          (nextState.pendingCount === pendingBranchCountRef.current &&
+            nextState.latestPendingRequestId !== null &&
+            nextState.latestPendingRequestId !== latestPendingRequestIdRef.current)
+        if (hasNewRequest) {
+          toast.info("Поступил новый запрос на открытие филиала", {
+            description: "Откройте запросы точек, чтобы принять решение.",
+            action: {
+              label: "Открыть",
+              onClick: () => router.push("/admin/branch-requests"),
+            },
+          })
+        }
+
+        pendingBranchCountRef.current = nextState.pendingCount
+        latestPendingRequestIdRef.current = nextState.latestPendingRequestId
+        setPendingBranchCount(nextState.pendingCount)
+      } catch (error) {
+        console.warn("[admin-nav] Не удалось обновить запросы филиалов:", error)
+      }
+    }
+
+    const interval = window.setInterval(() => {
+      void refreshBranchRequests()
+    }, 30_000)
+    return () => {
+      mounted = false
+      window.clearInterval(interval)
+    }
+  }, [router])
 
   return (
     <aside className="flex shrink-0 flex-col border-b border-border bg-card/40 px-4 py-4 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:border-b-0 lg:border-r lg:px-5 lg:py-6">
@@ -57,6 +109,7 @@ export function AdminNav() {
         <Link
           href="/admin/branch-requests"
           aria-current={onBranchRequests ? "page" : undefined}
+          aria-label={`Запросы точек${pendingBranchCount > 0 ? `, ожидают решения: ${pendingBranchCount}` : ""}`}
           className={cn(
             "inline-flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
             onBranchRequests
@@ -65,7 +118,12 @@ export function AdminNav() {
           )}
         >
           <MapPin className="h-4 w-4" aria-hidden="true" />
-          Запросы точек
+          <span className="flex-1">Запросы точек</span>
+          {pendingBranchCount > 0 && (
+            <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-destructive-foreground">
+              {pendingBranchCount > 99 ? "99+" : pendingBranchCount}
+            </span>
+          )}
         </Link>
         <Link
           href="/admin/marketplace"
