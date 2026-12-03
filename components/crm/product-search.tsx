@@ -35,7 +35,7 @@ export function extractSearchValue(raw: string): string {
 type ProductSearchProps = {
   value: string
   onChange: (value: string) => void
-  onScan?: (sku: string) => void
+  onScan?: (sku: string, shopSeqId: number | null) => void
   placeholder?: string
   showScanner?: boolean
   className?: string
@@ -57,11 +57,11 @@ export function ProductSearch({
     const parsed = parseQrCode(raw)
     if (!parsed.sku) return
 
-    // 1. При необходимости запускаем поиск по артикулу без ожидания проверки магазина.
-    onChange(parsed.sku)
-
-    // 2. Проверяем магазин до учёта сканирования, если QR содержит его ID.
+    // QR-код содержит устойчивую пару «исходный филиал + SKU».
+    // Сначала скрываем прежний результат и проверяем пару на сервере, чтобы
+    // одинаковый SKU из другого филиала не попал в чек во время проверки.
     if (parsed.shopSeqId !== null) {
+      onChange("")
       checkQrShop(parsed.shopSeqId, parsed.sku)
         .then((check) => {
           if (!check.ok && check.reason === "foreign_shop") {
@@ -82,15 +82,20 @@ export function ProductSearch({
             toast.error("Не удалось проверить QR-код. Войдите в систему и повторите сканирование.")
             return
           }
-          if (check.ok) onScan?.(parsed.sku)
+          if (check.ok) {
+            onChange(parsed.sku)
+            onScan?.(parsed.sku, parsed.shopSeqId)
+          }
         })
         .catch((e) => {
           console.error("[product-search] checkQrShop error:", e)
+          toast.error("Не удалось проверить QR-код. Повторите сканирование.")
         })
       return
     }
 
-    onScan?.(parsed.sku)
+    onChange(parsed.sku)
+    onScan?.(parsed.sku, null)
   }
   const parsed = parseProductSearchQuery(value)
   const hint =

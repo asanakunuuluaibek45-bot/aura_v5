@@ -1,12 +1,13 @@
 "use client"
 
+import { useState } from "react"
 import { Button } from "@/components/shared/ui/button"
 import { PackageSearch, Plus, Check, X } from "lucide-react"
 import { formatDate, formatSom, formatWeight } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { Product } from "@/lib/types"
 import { ProductSearch } from "@/components/crm/product-search"
-import { isSearchReady } from "@/lib/product-search"
+import { filterProductsByQrIdentity, isSearchReady, type ProductQrIdentity } from "@/lib/product-search"
 
 interface KassaSearchProps {
   query: string
@@ -63,6 +64,11 @@ function ProductRow({
               <span className="font-mono text-xs font-bold text-primary">
                 {p.sku || "Без Арт."}
               </span>
+              {p.shop_seq_id != null && (
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  QR ID {p.shop_seq_id}
+                </span>
+              )}
               <span className="font-medium text-[11px] text-muted-foreground">
                 {p.metal || "Металл не указан"}
               </span>
@@ -160,15 +166,25 @@ export function KassaSearch({
 }: KassaSearchProps) {
   const isSearching = isSearchReady(query, minQuery)
   const isTooShort = query.trim().length > 0 && query.trim().length < minQuery && !isSearchReady(query, minQuery)
+  const [scannedQrIdentity, setScannedQrIdentity] = useState<ProductQrIdentity | null>(null)
 
   const handleToggle = onToggleCart || addToCart
+  const visibleResults = filterProductsByQrIdentity(results, scannedQrIdentity)
+  const handleQueryChange = (value: string) => {
+    setScannedQrIdentity(null)
+    setQuery(value)
+  }
+  const handleScan = (sku: string, shopSeqId: number | null) => {
+    setScannedQrIdentity(shopSeqId === null ? null : { sku, shopSeqId })
+  }
 
   return (
     <div className="w-full space-y-3 min-w-0 max-w-full">
       {/* Поисковая панель */}
       <ProductSearch
         value={query}
-        onChange={setQuery}
+        onChange={handleQueryChange}
+        onScan={handleScan}
         placeholder="Артикул, название, 1,25 г, 12300 с, 11.09.2026..."
         className="w-full"
         inputClassName="h-11 rounded-xl bg-card text-sm shadow-sm"
@@ -190,7 +206,7 @@ export function KassaSearch({
         )}
 
         {isSearching && (
-          !isSearchReady(debounced, minQuery) ? null : results.length === 0 ? (
+          !isSearchReady(debounced, minQuery) ? null : visibleResults.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border/80 py-8 text-center bg-card/30">
               <p className="text-xs font-medium text-muted-foreground">Ничего не найдено</p>
             </div>
@@ -200,7 +216,7 @@ export function KassaSearch({
               onScroll={onTrackScroll}
               className="flex flex-col gap-2 max-h-[65vh] overflow-y-auto pr-1 scrollbar-thin"
             >
-              {results.slice(0, visible).map((p) => (
+              {visibleResults.slice(0, visible).map((p) => (
                 <ProductRow
                   key={p.id}
                   p={p}
@@ -211,7 +227,7 @@ export function KassaSearch({
                 />
               ))}
 
-              {visible < results.length && (
+              {visible < visibleResults.length && (
                 <Button
                   variant="ghost"
                   onClick={() => setVisible((v) => Math.min(v + pageSize, results.length))}

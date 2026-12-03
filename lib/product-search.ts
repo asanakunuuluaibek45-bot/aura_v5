@@ -7,6 +7,11 @@ export type ProductSearchQuery =
   | { kind: "date"; value: string }
   | { kind: "empty"; value: "" }
 
+export type ProductQrIdentity = {
+  sku: string
+  shopSeqId: number
+}
+
 export function normalizeText(value: unknown): string {
   return String(value ?? "")
     .toLocaleLowerCase("ru-RU")
@@ -107,6 +112,23 @@ export function filterProducts(products: Product[], raw: string): Product[] {
   if (!raw.trim()) return products
   const parsed = parseProductSearchQuery(raw)
   return products.filter((product) => matchesParsedProduct(product, parsed))
+}
+
+/**
+ * Narrows a SKU search to the exact original branch encoded on the label.
+ * SKU values are branch-local, while shop_seq_id remains stable after transfer.
+ */
+export function filterProductsByQrIdentity(
+  products: Product[],
+  identity: ProductQrIdentity | null,
+): Product[] {
+  if (!identity) return products
+  const sku = identity.sku.trim().toLocaleUpperCase("ru-RU")
+  return products.filter(
+    (product) =>
+      product.shop_seq_id === identity.shopSeqId &&
+      product.sku?.trim().toLocaleUpperCase("ru-RU") === sku,
+  )
 }
 
 export function matchesSupplier(
