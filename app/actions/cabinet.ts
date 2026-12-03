@@ -42,14 +42,15 @@ async function readDefaultReceiptType(
   supabase: Awaited<ReturnType<typeof requireApprovedContext>>["supabase"],
   shopId: string | null,
 ): Promise<ReceiptTypeSetting> {
-  if (!shopId) return "ask"
+  if (!shopId) return "fiscal"
   const { data, error } = await supabase
     .from("shop_settings")
     .select("default_receipt_type")
     .eq("shop_id", shopId)
     .maybeSingle()
-  if (error) return "ask"
-  return normalizeReceiptTypeSetting((data as { default_receipt_type?: unknown } | null)?.default_receipt_type)
+  if (error) return "fiscal"
+  const storedValue = (data as { default_receipt_type?: unknown } | null)?.default_receipt_type
+  return storedValue == null ? "fiscal" : normalizeReceiptTypeSetting(storedValue)
 }
 
 /** Данные кабинета с учётом роли: супер-админ видит всех, админ — своих продавцов. */

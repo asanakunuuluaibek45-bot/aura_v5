@@ -17,9 +17,9 @@ import {
   Gift,
   CreditCard,
   CalendarDays,
-  Tag,
   ChevronDown,
-  Receipt
+  Receipt,
+  X,
 } from "lucide-react"
 import { PAYMENT_METHODS, type Customer, type Product } from "@/lib/types"
 import { normalizeText } from "@/lib/product-search"
@@ -38,6 +38,7 @@ interface KassaCartProps {
   lossItems: ExtendedSaleItem[]
   removeItem: (lineId: string) => void
   products: Product[]
+  changeItemPrice: (lineId: string, price: number) => void
   changeItemPricePerGram: (lineId: string, val: number) => void
   changeItemWeight: (lineId: string, val: number) => void
   scrapRateOf: (metal: string) => number
@@ -99,6 +100,7 @@ export function KassaCart({
   lossItems,
   removeItem,
   products,
+  changeItemPrice,
   changeItemPricePerGram,
   changeItemWeight,
   scrapRateOf,
@@ -137,14 +139,14 @@ export function KassaCart({
 }: KassaCartProps) {
   const [showSuggestions, setShowSuggestions] = useState(false)
   const autocompleteRef = useRef<HTMLDivElement>(null)
+  const [isAdditionalOpen, setIsAdditionalOpen] = useState(false)
   // Блок клиента по умолчанию свёрнут при первом открытии
   const [isCustomerOpen, setIsCustomerOpen] = useState(false)
   const [creditDateDialogOpen, setCreditDateDialogOpen] = useState(false)
   const [creditDateDraft, setCreditDateDraft] = useState(creditDueDate)
   const todayDate = todayDateInput()
 
-  // Локальное состояние для плавного ввода "Своей цены" без багов ререндера
-  const [customPriceInputs, setCustomPriceInputs] = useState<Record<string, string>>({})
+  const [totalPriceInputs, setTotalPriceInputs] = useState<Record<string, string>>({})
 
   // Оптимизация: быстрый словарь для поиска товаров за O(1)
   const productsMap = useMemo(() => {
@@ -190,28 +192,19 @@ export function KassaCart({
   const cartCost = cart.reduce((sum, item) => sum + item.cost * item.quantity, 0)
   const expectedProfit = total - cartCost
 
-  // Обработчик ручного ввода "Своей цены" без потери точности при округлении
-  const handleCustomPriceInputChange = (item: ExtendedSaleItem, rawVal: string) => {
-    setCustomPriceInputs((prev) => ({ ...prev, [item.lineId]: rawVal }))
+  const handleTotalPriceChange = (lineId: string, rawValue: string) => {
+    setTotalPriceInputs((previous) => ({ ...previous, [lineId]: rawValue }))
+    if (!rawValue.trim()) return
+    const parsed = Number(rawValue)
+    if (Number.isFinite(parsed) && parsed >= 0) changeItemPrice(lineId, parsed)
+  }
 
-    if (rawVal === "") {
-      changeItemDiscountSom(item.lineId, 0)
-      changeItemDiscountPercent(item.lineId, 0)
-      return
-    }
-
-    const customPriceVal = parseFloat(rawVal)
-    if (isNaN(customPriceVal) || customPriceVal < 0) return
-
-    const basePrice = item.price
-
-    // Точная фиксация скидки в сомах (округление до целого сома)
-    const discountSom = Math.max(0, Math.round(basePrice - customPriceVal))
-    // Процент рассчитывается без грубого округления до 2 знаков, исключая накопительную ошибку
-    const discountPercent = basePrice > 0 ? (discountSom / basePrice) * 100 : 0
-
-    changeItemDiscountSom(item.lineId, discountSom)
-    changeItemDiscountPercent(item.lineId, Math.min(100, discountPercent))
+  const clearTotalPriceInput = (lineId: string) => {
+    setTotalPriceInputs((previous) => {
+      const next = { ...previous }
+      delete next[lineId]
+      return next
+    })
   }
 
   const cartPanel = (
@@ -231,17 +224,30 @@ export function KassaCart({
           )}
         </div>
         
-        <div className="flex items-center gap-2">
-          {cart.length > 0 && !isMobile && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {cart.length > 0 && (
             <Button
-              variant="ghost"
+              type="button"
+              variant="outline"
               size="sm"
-              onClick={(e) => { e.stopPropagation(); handleReset(); }}
-              className="h-7 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors px-2"
+              onClick={handleReset}
+              className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
               title="Очистить чек и сбросить данные"
             >
-              <RefreshCw className="mr-1 h-3 w-3" />
-              Сброс
+              <RefreshCw className="h-3 w-3" />
+              Очистить
+            </Button>
+          )}
+          {isMobile && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setIsCartOpenMobile(false)}
+              className="h-11 w-11 shrink-0 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground"
+              aria-label="Закрыть чек"
+            >
+              <X className="h-6 w-6" />
             </Button>
           )}
         </div>
@@ -258,7 +264,7 @@ export function KassaCart({
           </div>
         )}
 
-        <div className="max-h-[34vh] overflow-y-auto px-4 py-2 scrollbar-thin lg:max-h-[40vh]">
+        <div className="px-4 py-2">
           {cart.length === 0 ? (
             <div className="py-12 text-center text-xs text-muted-foreground flex flex-col items-center justify-center gap-2">
               <ShoppingCart className="h-8 w-8 stroke-1 text-muted-foreground/30" />
@@ -281,12 +287,11 @@ export function KassaCart({
               const marketRate = isScrap ? scrapRateOf(i.metal ?? "") : 0
               const offMarket = isScrap && marketRate > 0 && Math.abs((i.price_per_gram ?? 0) - marketRate) / marketRate > 0.15
 
-              const customPriceInputValue = customPriceInputs[i.lineId] !== undefined 
-                ? customPriceInputs[i.lineId] 
-                : (discountVal > 0 ? String(effectiveUnitPrice) : "")
-
               return (
-                <div key={i.lineId} className="flex flex-col border-b border-border/50 py-3 last:border-0 gap-2">
+                <div
+                  key={i.lineId}
+                  className="my-2 flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 shadow-sm"
+                >
                   <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="line-clamp-1 text-xs font-semibold">
@@ -382,7 +387,18 @@ export function KassaCart({
                           />
                           <span className="text-[10px] text-muted-foreground">с/г</span>
                         </div>
-                        <span className="font-mono font-semibold text-primary">{formatSom(i.price)}</span>
+                        <Input
+                          type="number"
+                          min={0}
+                          step={1}
+                          inputMode="numeric"
+                          aria-label={`Цена изделия ${i.name}`}
+                          value={totalPriceInputs[i.lineId] ?? String(i.price)}
+                          onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
+                          onBlur={() => clearTotalPriceInput(i.lineId)}
+                          className="h-7 w-24 bg-background px-1 text-center font-mono text-[11px] font-semibold text-primary"
+                        />
+                        <span className="shrink-0 text-[10px] font-medium text-muted-foreground">с</span>
                       </div>
                       {isScrap && marketRate > 0 && (
                         <span className="w-full text-[9px] text-muted-foreground">
@@ -393,70 +409,6 @@ export function KassaCart({
                     </div>
                   )}
 
-                    {/* Блок «Своя цена» и «Скидка» (увеличен инпут и цифры для Своя цена) */}
-                <div className="grid grid-cols-1 gap-2 bg-muted/40 p-2 rounded-xl border border-border/40">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-foreground flex items-center gap-1.5">
-                      <Tag className="h-3.5 w-3.5 text-primary" /> Своя цена:
-                    </span>
-                    <Input
-                      type="number"
-                      min={0}
-                      inputMode="decimal"
-                      placeholder={formatSom(i.price)}
-                      value={customPriceInputValue}
-                      onChange={(e) => handleCustomPriceInputChange(i, e.target.value)}
-                      onBlur={() => {
-                        setCustomPriceInputs((prev) => {
-                          const next = { ...prev }
-                          delete next[i.lineId]
-                          return next
-                        })
-                      }}
-                      className="h-9 w-32 text-center px-2 text-sm font-mono font-bold text-primary bg-background border-primary/40 focus:border-primary shadow-sm placeholder:text-muted-foreground placeholder:opacity-50"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/20 text-[10px]">
-                    <span className="text-muted-foreground font-medium">Скидка:</span>
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-1">
-                        <Input
-                          type="number"
-                          min={0}
-                          placeholder="0"
-                          value={i.discountSom || ""}
-                          onChange={(e) => {
-                            const val = Math.max(0, Math.round(parseFloat(e.target.value) || 0))
-                            changeItemDiscountSom(i.lineId, val)
-                            if (i.price > 0) {
-                              changeItemDiscountPercent(i.lineId, (val / i.price) * 100)
-                            }
-                        }}
-                        className="h-6 w-16 text-center px-1 text-[11px] font-mono bg-background"
-                      />
-                      <span className="text-[10px] text-muted-foreground">с</span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={100}
-                        placeholder="0"
-                        value={i.discountPercent ? Math.round(i.discountPercent * 100) / 100 : ""}
-                        onChange={(e) => {
-                          const val = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0))
-                          changeItemDiscountPercent(i.lineId, val)
-                          changeItemDiscountSom(i.lineId, Math.round((i.price * val) / 100))
-                        }}
-                        className="h-6 w-12 text-center px-1 text-[11px] font-mono bg-background"
-                      />
-                      <span className="text-[10px] text-muted-foreground">%</span>
-                    </div>
-                  </div>
-                </div>
-                </div>
-        
                 </div>
               )
             })
@@ -464,6 +416,24 @@ export function KassaCart({
         </div>
 
         <div className="space-y-3 border-t border-border/80 bg-muted/20 p-4">
+          <div className="overflow-hidden rounded-xl border border-border/60 bg-background/70 shadow-sm">
+            <button
+              type="button"
+              onClick={() => setIsAdditionalOpen((previous) => !previous)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/50"
+              aria-expanded={isAdditionalOpen}
+              aria-label={isAdditionalOpen ? "Свернуть дополнительные настройки" : "Развернуть дополнительные настройки"}
+            >
+              <span className="text-xs font-semibold text-foreground">Дополнительно</span>
+              <ChevronDown
+                className={cn(
+                  "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                  isAdditionalOpen && "rotate-180 text-primary",
+                )}
+              />
+            </button>
+            {isAdditionalOpen && (
+              <div className="space-y-3 border-t border-border/40 p-2.5">
           {/* Сворачиваемый блок клиента (по умолчанию закрыт) */}
           <div className="overflow-hidden rounded-xl border border-border/60 bg-background/70 shadow-sm transition-all">
             <button
@@ -576,14 +546,51 @@ export function KassaCart({
               </div>
             )}
             
-            {cart.length > 0 && isMobile && (
-              <div className="flex items-end justify-end">
-                <Button variant="outline" size="sm" onClick={handleReset} className="h-8 text-xs w-full text-muted-foreground bg-background">
-                  <RefreshCw className="mr-1 h-3 w-3" /> Очистить
-                </Button>
-              </div>
-            )}
           </div>
+
+          {cart.length > 0 && (
+            <div className="space-y-2">
+              <Label className="text-[10px] font-medium text-muted-foreground">Скидка</Label>
+              {cart.map((item) => (
+                <div key={item.lineId} className="space-y-2 rounded-lg border border-border/50 bg-background/80 p-2">
+                  <span className="block truncate text-xs font-medium">{item.name}</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="grid gap-1 text-[10px] text-muted-foreground">
+                      <span>Сом</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={item.price}
+                        aria-label={`Скидка для ${item.name}, сом`}
+                        value={item.discountSom || ""}
+                        onChange={(event) => {
+                          const value = Math.max(0, Math.round(parseFloat(event.target.value) || 0))
+                          changeItemDiscountSom(item.lineId, value)
+                        }}
+                        className="h-8 bg-background text-xs font-mono"
+                      />
+                    </label>
+                    <label className="grid gap-1 text-[10px] text-muted-foreground">
+                      <span>Процент</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.1"
+                        aria-label={`Скидка для ${item.name}, процентов`}
+                        value={item.discountPercent ? Math.round(item.discountPercent * 100) / 100 : ""}
+                        onChange={(event) => {
+                          const value = Math.min(100, Math.max(0, parseFloat(event.target.value) || 0))
+                          changeItemDiscountPercent(item.lineId, value)
+                        }}
+                        className="h-8 bg-background text-xs font-mono"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label className="flex items-center gap-1 text-[10px] text-muted-foreground">
@@ -699,6 +706,9 @@ export function KassaCart({
                 >
                   Внесено: {formatSom((Number(payCash) || 0) + (Number(payElectronic) || 0))} из {formatSom(total)}
                 </div>
+              </div>
+            )}
+          </div>
               </div>
             )}
           </div>
@@ -819,7 +829,7 @@ export function KassaCart({
       <Dialog open={isCartOpenMobile} onOpenChange={setIsCartOpenMobile}>
         <DialogContent
           className="top-auto bottom-0 left-0 max-h-[calc(100dvh-0.5rem)] w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-b-none rounded-t-2xl p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:left-1/2 sm:top-1/2 sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
-          showCloseButton
+          showCloseButton={false}
         >
           <DialogTitle className="sr-only">Чек</DialogTitle>
           <DialogDescription className="sr-only">Товары, скидки, оплата и итоговая сумма продажи</DialogDescription>

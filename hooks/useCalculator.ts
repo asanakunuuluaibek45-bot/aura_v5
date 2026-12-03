@@ -1,18 +1,19 @@
 "use client"
 
 import { useCallback, useMemo } from "react"
+import {
+  calculateGramFromTotal,
+  calculateTotalFromGram,
+  round,
+  toNumber,
+} from "@/lib/price-calculation"
 
-/** Безопасно приводит ввод пользователя к числу. */
-export function toNumber(value: unknown): number {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0
-  const n = Number(String(value ?? "").replace(",", ".").trim())
-  return Number.isFinite(n) ? n : 0
-}
-
-export function round(value: number, digits = 0): number {
-  const k = 10 ** digits
-  return Math.round((value + Number.EPSILON) * k) / k
-}
+export {
+  calculateGramFromTotal,
+  calculateTotalFromGram,
+  round,
+  toNumber,
+} from "@/lib/price-calculation"
 
 /**
  * Хук расчёта стоимости изделия/лома на стороне клиента.
@@ -21,17 +22,10 @@ export function round(value: number, digits = 0): number {
  */
 export function useCalculator() {
   /** Итоговая цена = вес × цена за грамм. */
-  const totalFromGram = useCallback(
-    (weight: unknown, pricePerGram: unknown) => round(toNumber(weight) * toNumber(pricePerGram)),
-    [],
-  )
+  const totalFromGram = useCallback(calculateTotalFromGram, [])
 
   /** Цена за грамм = итоговая цена ÷ вес. */
-  const gramFromTotal = useCallback((weight: unknown, total: unknown) => {
-    const w = toNumber(weight)
-    if (w <= 0) return 0
-    return round(toNumber(total) / w, 2)
-  }, [])
+  const gramFromTotal = useCallback(calculateGramFromTotal, [])
 
   /** Стоимость лома по рыночному курсу металла. */
   const scrapTotal = useCallback(

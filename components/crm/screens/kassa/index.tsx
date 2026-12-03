@@ -5,7 +5,7 @@ import dynamic from "next/dynamic"
 import type { MetalRate, Product, Profile, Role, Sale, SaleItem, Customer, SaleReturn } from "@/lib/types"
 import { formatSom } from "@/lib/format"
 import { buildRateMap, scrapRateOf } from "@/lib/rates"
-import { round, toNumber } from "@/hooks/useCalculator"
+import { calculateGramFromTotal, calculateTotalFromGram, round, toNumber } from "@/hooks/useCalculator"
 import { checkout } from "@/app/actions/sales"
 import type { SalesHistoryProps } from "@/components/crm/sales-history/index"
 import { CashPanel } from "@/components/crm/screens/kassa/cash-panel"
@@ -105,7 +105,7 @@ export function KassaScreen({
   onLocalCheckout,
   onlineOnly = false,
   shopId,
-  defaultReceiptType = "ask",
+  defaultReceiptType = "fiscal",
   cashOperationAttempt,
   onCashOperationAttemptChange,
 }: {
@@ -321,7 +321,7 @@ export function KassaScreen({
     setCart((prev) =>
       prev.map((i) => {
         if (i.lineId !== lineId) return i
-        const price = round(i.weight * perGram)
+        const price = calculateTotalFromGram(i.weight, perGram)
         const isScrap = i.kind === "scrap"
         return {
           ...i,
@@ -336,6 +336,26 @@ export function KassaScreen({
     )
   }
 
+  /** Изменение итоговой цены синхронно пересчитывает цену за грамм. */
+  const changeItemPrice = (lineId: string, value: number) => {
+    const price = Math.max(0, round(toNumber(value)))
+    setCart((prev) =>
+      prev.map((i) => {
+        if (i.lineId !== lineId) return i
+        const pricePerGram = i.weight > 0 ? calculateGramFromTotal(i.weight, price) : i.price_per_gram
+        const isScrap = i.kind === "scrap"
+        return {
+          ...i,
+          price,
+          price_per_gram: pricePerGram,
+          cost: isScrap ? price : i.cost,
+          discountSom: 0,
+          discountPercent: 0,
+        }
+      }),
+    )
+  }
+
   /** Изменение веса строки: имеет смысл для лома. */
   const changeItemWeight = (lineId: string, value: number) => {
     const weight = Math.max(0, toNumber(value))
@@ -343,7 +363,7 @@ export function KassaScreen({
       prev.map((i) => {
         if (i.lineId !== lineId) return i
         const perGram = toNumber(i.price_per_gram)
-        const price = perGram > 0 ? round(weight * perGram) : i.price
+        const price = perGram > 0 ? calculateTotalFromGram(weight, perGram) : i.price
         const isScrap = i.kind === "scrap"
         return { ...i, weight, price, cost: isScrap ? price : i.cost }
       }),
@@ -559,6 +579,7 @@ export function KassaScreen({
             lossItems={lossItems}
             removeItem={removeItem}
             products={products}
+            changeItemPrice={changeItemPrice}
             changeItemPricePerGram={changeItemPricePerGram}
             changeItemWeight={changeItemWeight}
             scrapRateOf={(metal: string) => scrapRateOf(rateMap, metal)}
