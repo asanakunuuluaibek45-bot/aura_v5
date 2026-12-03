@@ -14,6 +14,16 @@ export function round(value: number, digits = 0): number {
   return Math.round((value + Number.EPSILON) * k) / k
 }
 
+export function calculateTotalFromGram(weight: unknown, pricePerGram: unknown): number {
+  return round(toNumber(weight) * toNumber(pricePerGram))
+}
+
+export function calculateGramFromTotal(weight: unknown, total: unknown): number {
+  const normalizedWeight = toNumber(weight)
+  if (normalizedWeight <= 0) return 0
+  return round(toNumber(total) / normalizedWeight, 2)
+}
+
 /**
  * Хук расчёта стоимости изделия/лома на стороне клиента.
  * Вся арифметика «цена за грамм × вес» и обратная «цена ÷ вес» живёт здесь,
@@ -21,17 +31,10 @@ export function round(value: number, digits = 0): number {
  */
 export function useCalculator() {
   /** Итоговая цена = вес × цена за грамм. */
-  const totalFromGram = useCallback(
-    (weight: unknown, pricePerGram: unknown) => round(toNumber(weight) * toNumber(pricePerGram)),
-    [],
-  )
+  const totalFromGram = useCallback(calculateTotalFromGram, [])
 
   /** Цена за грамм = итоговая цена ÷ вес. */
-  const gramFromTotal = useCallback((weight: unknown, total: unknown) => {
-    const w = toNumber(weight)
-    if (w <= 0) return 0
-    return round(toNumber(total) / w, 2)
-  }, [])
+  const gramFromTotal = useCallback(calculateGramFromTotal, [])
 
   /** Стоимость лома по рыночному курсу металла. */
   const scrapTotal = useCallback(
