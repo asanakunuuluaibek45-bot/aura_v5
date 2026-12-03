@@ -3,7 +3,7 @@
 import { isOfflineSection } from "@/lib/offline-sections"
 import { memo, useMemo, useState, useEffect, useRef, useCallback } from "react"
 import dynamic from "next/dynamic"
-import { WifiOff } from "lucide-react"
+import { TriangleAlert } from "lucide-react"
 import { useOnline, useShopFrozen } from "@/hooks/use-online"
 import type { Customer, Product, Profile, Role, Sale, SaleReturn } from "@/lib/types"
 import { AppHeader } from "@/components/crm/app-header"
@@ -446,11 +446,11 @@ export function Dashboard({
           className="border-b border-amber-300/60 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100 md:px-6"
         >
           <div className="mx-auto flex w-full max-w-7xl items-start gap-3">
-            <WifiOff className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="font-semibold">Включён режим имитации офлайн-доступа</p>
+              <p className="font-semibold">Магазин заморожен из-за неоплаты</p>
               <p className="mt-0.5 text-sm leading-relaxed">
-                Из-за неоплаты добавление, изменение и удаление товаров отключены. Продажи, возвраты, касса и денежные операции продолжают работать и сохраняются на сервере.
+                Мы не стали блокировать продажи и кассу, чтобы вы могли продолжить работу — пожалуйста, погасите задолженность.
               </p>
             </div>
           </div>

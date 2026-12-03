@@ -159,6 +159,18 @@ export async function getBranchCreationRequests(): Promise<BranchCreationRequest
   return (data ?? []) as BranchCreationRequestSummary[]
 }
 
+export async function getBranchCreationRequestNotificationState(): Promise<{
+  pendingCount: number
+  latestPendingRequestId: string | null
+}> {
+  const requests = await getBranchCreationRequests()
+  const pendingRequests = requests.filter((request) => request.status === "pending")
+  return {
+    pendingCount: pendingRequests.length,
+    latestPendingRequestId: pendingRequests[0]?.id ?? null,
+  }
+}
+
 export async function reviewBranchCreationRequest(requestId: string, approve: boolean): Promise<void> {
   if (typeof requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(requestId)) {
     throw new Error("Некорректный запрос на открытие точки")
