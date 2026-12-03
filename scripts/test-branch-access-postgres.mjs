@@ -129,6 +129,23 @@ try {
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/026_branch_creation_approval.sql", root))])
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/027_admin_shop_profile_and_required_address.sql", root))])
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/030_transferred_product_qr_validation.sql", root))])
+  await psql([], `
+    ALTER TABLE public.shop_settings
+      ADD COLUMN IF NOT EXISTS default_receipt_type text NOT NULL DEFAULT 'ask';
+    UPDATE public.shop_settings SET default_receipt_type = 'ask';
+    UPDATE public.shop_settings
+       SET default_receipt_type = 'non_fiscal'
+     WHERE shop_id = '22222222-2222-4222-8222-222222222222';
+  `)
+  await psql(["-f", fileURLToPath(new URL("supabase/migrations/031_fiscal_receipt_default.sql", root))])
+  const receiptDefaults = await psql([], `
+    SELECT count(*) || ':' ||
+           count(*) FILTER (WHERE default_receipt_type = 'ask') || ':' ||
+           count(*) FILTER (WHERE default_receipt_type = 'fiscal') || ':' ||
+           count(*) FILTER (WHERE default_receipt_type = 'non_fiscal')
+      FROM public.shop_settings;
+  `)
+  assert.equal(receiptDefaults, "2:0:1:1", "legacy shops default to fiscal while an explicit non-fiscal choice is preserved")
   await psql([], `ALTER TABLE public.products ADD COLUMN IF NOT EXISTS weight numeric NOT NULL DEFAULT 0;`)
 
   const preserved = await psql([], `

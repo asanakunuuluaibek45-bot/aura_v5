@@ -105,7 +105,7 @@ export function KassaScreen({
   onLocalCheckout,
   onlineOnly = false,
   shopId,
-  defaultReceiptType = "ask",
+  defaultReceiptType = "fiscal",
   cashOperationAttempt,
   onCashOperationAttemptChange,
 }: {

@@ -19,7 +19,8 @@ import {
   CalendarDays,
   Tag,
   ChevronDown,
-  Receipt
+  Receipt,
+  X,
 } from "lucide-react"
 import { PAYMENT_METHODS, type Customer, type Product } from "@/lib/types"
 import { normalizeText } from "@/lib/product-search"
@@ -137,6 +138,7 @@ export function KassaCart({
 }: KassaCartProps) {
   const [showSuggestions, setShowSuggestions] = useState(false)
   const autocompleteRef = useRef<HTMLDivElement>(null)
+  const [isAdditionalOpen, setIsAdditionalOpen] = useState(false)
   // Блок клиента по умолчанию свёрнут при первом открытии
   const [isCustomerOpen, setIsCustomerOpen] = useState(false)
   const [creditDateDialogOpen, setCreditDateDialogOpen] = useState(false)
@@ -231,17 +233,30 @@ export function KassaCart({
           )}
         </div>
         
-        <div className="flex items-center gap-2">
-          {cart.length > 0 && !isMobile && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {cart.length > 0 && (
             <Button
-              variant="ghost"
+              type="button"
+              variant="outline"
               size="sm"
-              onClick={(e) => { e.stopPropagation(); handleReset(); }}
-              className="h-7 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors px-2"
+              onClick={handleReset}
+              className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
               title="Очистить чек и сбросить данные"
             >
-              <RefreshCw className="mr-1 h-3 w-3" />
-              Сброс
+              <RefreshCw className="h-3 w-3" />
+              Очистить
+            </Button>
+          )}
+          {isMobile && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setIsCartOpenMobile(false)}
+              className="h-8 w-8 shrink-0"
+              aria-label="Закрыть чек"
+            >
+              <X className="h-4 w-4" />
             </Button>
           )}
         </div>
@@ -464,6 +479,24 @@ export function KassaCart({
         </div>
 
         <div className="space-y-3 border-t border-border/80 bg-muted/20 p-4">
+          <div className="overflow-hidden rounded-xl border border-border/60 bg-background/70 shadow-sm">
+            <button
+              type="button"
+              onClick={() => setIsAdditionalOpen((previous) => !previous)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/50"
+              aria-expanded={isAdditionalOpen}
+              aria-label={isAdditionalOpen ? "Свернуть дополнительные настройки" : "Развернуть дополнительные настройки"}
+            >
+              <span className="text-xs font-semibold text-foreground">Дополнительно</span>
+              <ChevronDown
+                className={cn(
+                  "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                  isAdditionalOpen && "rotate-180 text-primary",
+                )}
+              />
+            </button>
+            {isAdditionalOpen && (
+              <div className="space-y-3 border-t border-border/40 p-2.5">
           {/* Сворачиваемый блок клиента (по умолчанию закрыт) */}
           <div className="overflow-hidden rounded-xl border border-border/60 bg-background/70 shadow-sm transition-all">
             <button
@@ -576,13 +609,6 @@ export function KassaCart({
               </div>
             )}
             
-            {cart.length > 0 && isMobile && (
-              <div className="flex items-end justify-end">
-                <Button variant="outline" size="sm" onClick={handleReset} className="h-8 text-xs w-full text-muted-foreground bg-background">
-                  <RefreshCw className="mr-1 h-3 w-3" /> Очистить
-                </Button>
-              </div>
-            )}
           </div>
 
           <div className="space-y-2">
@@ -699,6 +725,9 @@ export function KassaCart({
                 >
                   Внесено: {formatSom((Number(payCash) || 0) + (Number(payElectronic) || 0))} из {formatSom(total)}
                 </div>
+              </div>
+            )}
+          </div>
               </div>
             )}
           </div>
@@ -819,7 +848,7 @@ export function KassaCart({
       <Dialog open={isCartOpenMobile} onOpenChange={setIsCartOpenMobile}>
         <DialogContent
           className="top-auto bottom-0 left-0 max-h-[calc(100dvh-0.5rem)] w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-b-none rounded-t-2xl p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:left-1/2 sm:top-1/2 sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
-          showCloseButton
+          showCloseButton={false}
         >
           <DialogTitle className="sr-only">Чек</DialogTitle>
           <DialogDescription className="sr-only">Товары, скидки, оплата и итоговая сумма продажи</DialogDescription>
