@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { readFileSync } from "node:fs"
-import { calculateGramFromTotal, calculateTotalFromGram } from "../hooks/useCalculator.ts"
+import { calculateGramFromTotal, calculateTotalFromGram } from "../lib/price-calculation.ts"
 
 const cartSource = readFileSync(new URL("../components/crm/screens/kassa/kassa-cart.tsx", import.meta.url), "utf8")
 const checkoutSource = readFileSync(new URL("../components/crm/screens/kassa/index.tsx", import.meta.url), "utf8")
