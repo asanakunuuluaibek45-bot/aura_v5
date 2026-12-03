@@ -256,6 +256,16 @@ body.barcode-scanner-active > [data-native-scanner-overlay] {
   }
 }
 
+/* iOS Safari zooms the page when a focused form control uses text below 16px. */
+@media (max-width: 767px) {
+  @supports (-webkit-touch-callout: none) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
 
 /* ---------------------------------------------------------------------------
  * Aura Dashboard style: акценты, мягкие тени, градиент бренда
