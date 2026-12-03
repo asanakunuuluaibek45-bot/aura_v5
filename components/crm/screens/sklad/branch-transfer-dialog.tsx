@@ -1,9 +1,10 @@
 "use client"
 
 import { useCallback, useMemo, useRef, useState, useTransition } from "react"
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Camera, Check, LoaderCircle, RotateCcw, X } from "lucide-react"
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Camera, Check, LoaderCircle, Plus, RotateCcw, X } from "lucide-react"
 import { toast } from "sonner"
 import { BarcodeScannerModal } from "@/components/crm/BarcodeScannerModal"
+import { ProductSearch } from "@/components/crm/product-search"
 import { Button } from "@/components/shared/ui/button"
 import { Input } from "@/components/shared/ui/input"
 import {
@@ -14,6 +15,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/shared/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/shared/ui/select"
 import {
   cancelBranchTransferItems,
   getBranchTransferDetails,
@@ -26,11 +34,48 @@ import {
   type BranchTransferSummary,
 } from "@/app/actions/transfers"
 import type { BranchContext } from "@/lib/supabase/current-shop"
+import type { Product } from "@/lib/types"
 import { parseQrCode } from "@/lib/qr-code"
+import { isSearchReady, normalizeText, parseProductSearchQuery } from "@/lib/product-search"
 import { useOnline } from "@/hooks/use-online"
 
 type TransferMode = "send" | "receive" | "cancel"
 type ScannedProduct = { id: string; sku: string; name: string }
+type ManualSearchCandidate = {
+  id: string
+  sku: string
+  name: string
+  weight: number
+  qrShopSeqId: number | null
+  searchable: string
+}
+
+function matchesManualSearch(candidate: ManualSearchCandidate, query: string): boolean {
+  const parsed = parseProductSearchQuery(query)
+  if (parsed.kind === "weight") return Math.abs(candidate.weight - parsed.value) < 0.005
+  if (parsed.kind !== "text") return false
+  return candidate.searchable.includes(parsed.value)
+}
+
+function candidateFromProduct(product: Product): ManualSearchCandidate | null {
+  const sku = product.sku?.trim().toUpperCase()
+  if (!sku) return null
+  return {
+    id: product.id,
+    sku,
+    name: product.name,
+    weight: Number(product.weight) || 0,
+    qrShopSeqId: product.shop_seq_id ?? null,
+    searchable: normalizeText([
+      product.name,
+      product.sku,
+      product.category,
+      product.metal,
+      product.size,
+      product.supplier_name,
+    ].filter(Boolean).join(" ")),
+  }
+}
 
 function statusLabel(status: BranchTransferStatus): string {
   switch (status) {
@@ -56,7 +101,13 @@ function makeRequestId(): string {
   return globalThis.crypto.randomUUID()
 }
 
-export function BranchTransferDialog({ context }: { context: BranchContext }) {
+export function BranchTransferDialog({
+  context,
+  products,
+}: {
+  context: BranchContext
+  products: Product[]
+}) {
   const online = useOnline()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<TransferMode>("send")
@@ -65,6 +116,7 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
   const [selectedTransferId, setSelectedTransferId] = useState("")
   const [destinationShopId, setDestinationShopId] = useState("")
   const [scannedProducts, setScannedProducts] = useState<ScannedProduct[]>([])
+  const [manualQuery, setManualQuery] = useState("")
   const [reason, setReason] = useState("")
   const [statusMessage, setStatusMessage] = useState("")
   const [scannerOpen, setScannerOpen] = useState(false)
@@ -94,7 +146,35 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
       transfer.sourceShopId === activeShopId &&
       transfer.inTransitCount > 0,
   )
-  const remainingItems = details?.items.filter((item) => item.status === "in_transit") ?? []
+  const remainingItems = useMemo(
+    () => details?.items.filter((item) => item.status === "in_transit") ?? [],
+    [details],
+  )
+  const manualCandidates = useMemo(() => {
+    if (mode === "send") {
+      return products
+        .filter((product) => product.status === "in_stock" && !product.deleted_at)
+        .map(candidateFromProduct)
+        .filter((candidate): candidate is ManualSearchCandidate => candidate !== null)
+    }
+    return remainingItems
+      .filter((item) => item.sku)
+      .map((item) => ({
+        id: item.productId,
+        sku: item.sku!.trim().toUpperCase(),
+        name: item.productName,
+        weight: item.weight,
+        qrShopSeqId: item.qrShopSeqId,
+        searchable: normalizeText(`${item.productName} ${item.sku}`),
+      }))
+  }, [mode, products, remainingItems])
+  const matchingManualCandidates = useMemo(() => {
+    if (!isSearchReady(manualQuery, 3)) return []
+    const alreadySelected = new Set(scannedProducts.map((product) => product.id))
+    return manualCandidates
+      .filter((candidate) => !alreadySelected.has(candidate.id) && matchesManualSearch(candidate, manualQuery))
+      .slice(0, 10)
+  }, [manualCandidates, manualQuery, scannedProducts])
   const partialReceipt = mode === "receive" && scannedProducts.length < remainingItems.length
   const canSubmit =
     online &&
@@ -121,6 +201,7 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
     setDetails(null)
     setSelectedTransferId("")
     setScannedProducts([])
+    setManualQuery("")
     setReason("")
     setStatusMessage("")
     scanGenerationRef.current += 1
@@ -154,6 +235,7 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
     setSelectedTransferId(transferId)
     setDetails(null)
     setScannedProducts([])
+    setManualQuery("")
     scanGenerationRef.current += 1
     pendingScansRef.current.clear()
     selectedProductIdsRef.current.clear()
@@ -174,51 +256,50 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
     })
   }
 
-  const handleScan = useCallback(async (rawValue: string) => {
-    if (pending || operationRunningRef.current) return
-    const parsed = parseQrCode(rawValue)
-    const sku = parsed.sku.trim().toUpperCase()
+  const handleProductLookup = useCallback(async (skuValue: string, qrShopSeqId: number | null) => {
+    if (pending || operationRunningRef.current) return false
+    const sku = skuValue.trim().toUpperCase()
     if (!sku) {
       setStatusMessage("В QR-коде не найден артикул товара.")
-      return
+      return false
     }
     if (mode !== "send" && !selectedTransferId) {
       setStatusMessage("Сначала выберите перемещение.")
-      return
+      return false
     }
     const generation = scanGenerationRef.current
-    const scanKey = `${generation}:${parsed.shopSeqId ?? "legacy"}:${sku}`
-    if (pendingScansRef.current.has(scanKey)) return
+    const scanKey = `${generation}:${qrShopSeqId ?? "legacy"}:${sku}`
+    if (pendingScansRef.current.has(scanKey)) return false
     pendingScansRef.current.add(scanKey)
     setStatusMessage("Проверяю QR-код…")
     try {
       const result = await resolveBranchTransferScan(
         sku,
-        parsed.shopSeqId,
+        qrShopSeqId,
         mode === "send" ? null : selectedTransferId,
       )
-      if (generation !== scanGenerationRef.current) return
+      if (generation !== scanGenerationRef.current) return false
       if (result.kind === "ambiguous") {
         setStatusMessage("Найдено несколько товаров с таким артикулом. Отсканируйте полный QR-код.")
-        return
+        return false
       }
       if (result.kind === "not_found") {
         setStatusMessage(mode === "send"
           ? "Товар не найден в остатках активного филиала или QR-код не совпадает."
           : "Этот товар не входит в выбранное перемещение либо уже обработан.")
-        return
+        return false
       }
       if (mode === "send" && result.product.status !== "source_stock") {
         setStatusMessage("Отправлять можно только товар из остатка активного филиала.")
-        return
+        return false
       }
       if (mode !== "send" && result.product.status !== "in_transit") {
         setStatusMessage("Этот товар уже не находится в пути.")
-        return
+        return false
       }
       if (selectedProductIdsRef.current.has(result.product.id)) {
         setStatusMessage(`Уже добавлен: ${result.product.name}`)
-        return
+        return false
       }
       selectedProductIdsRef.current.add(result.product.id)
       setScannedProducts((current) => [
@@ -229,15 +310,33 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
       receiveRequestIdRef.current = null
       cancelRequestIdRef.current = null
       setStatusMessage(`Добавлен: ${result.product.name}`)
+      return true
     } catch (error) {
-      if (generation !== scanGenerationRef.current) return
+      if (generation !== scanGenerationRef.current) return false
       const message = error instanceof Error ? error.message : "Не удалось проверить QR-код"
       setStatusMessage(message)
       toast.error(message)
+      return false
     } finally {
       pendingScansRef.current.delete(scanKey)
     }
   }, [mode, pending, selectedTransferId])
+
+  const handleScan = useCallback(async (rawValue: string) => {
+    const parsed = parseQrCode(rawValue)
+    const sku = parsed.sku.trim().toUpperCase()
+    if (!sku) {
+      setStatusMessage("В QR-коде не найден артикул товара.")
+      return
+    }
+    await handleProductLookup(sku, parsed.shopSeqId)
+  }, [handleProductLookup])
+
+  const handleManualSelect = (candidate: ManualSearchCandidate) => {
+    void handleProductLookup(candidate.sku, candidate.qrShopSeqId).then((added) => {
+      if (added) setManualQuery("")
+    })
+  }
 
   const removeScannedProduct = (productId: string) => {
     selectedProductIdsRef.current.delete(productId)
@@ -334,7 +433,7 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
             </Button>
           }
         />
-        <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] overflow-y-auto p-4 sm:max-h-[88dvh] sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Перемещение товаров</DialogTitle>
             <DialogDescription>
@@ -359,29 +458,49 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
 
           {mode === "send" ? (
             <div className="space-y-4">
-              <label className="block space-y-1.5 text-sm">
-                <span className="font-medium">Филиал-получатель</span>
-                <select
-                  value={destinationShopId}
-                  disabled={pending || destinationBranches.length === 0}
-                  onChange={(event) => {
-                    setDestinationShopId(event.target.value)
+              <div className="space-y-1.5 text-sm">
+                <span id="transfer-destination-label" className="font-medium">Филиал-получатель</span>
+                <Select
+                  value={destinationShopId || null}
+                  onValueChange={(value) => {
+                    if (typeof value !== "string") return
+                    setDestinationShopId(value)
                     sendRequestIdRef.current = null
                   }}
-                  className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm"
                 >
-                  <option value="">Выберите филиал</option>
-                  {destinationBranches.map((branch) => (
-                    <option key={branch.shopId} value={branch.shopId}>
-                      {branch.shopName?.trim() || "Филиал без названия"}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <SelectTrigger
+                    disabled={pending || destinationBranches.length === 0}
+                    aria-labelledby="transfer-destination-label"
+                    className="h-auto min-h-11 w-full max-w-full items-center whitespace-normal py-2 [&_*]:whitespace-normal"
+                  >
+                    <SelectValue
+                      placeholder="Выберите филиал"
+                      className="min-w-0 whitespace-normal break-words [overflow-wrap:anywhere]"
+                    />
+                  </SelectTrigger>
+                  <SelectContent align="start" className="max-h-[min(60dvh,24rem)] w-(--anchor-width)">
+                    {destinationBranches.map((branch) => (
+                      <SelectItem key={branch.shopId} value={branch.shopId}>
+                        <span className="min-w-0 whitespace-normal break-words leading-snug [overflow-wrap:anywhere]">
+                          {branch.shopName?.trim() || "Филиал без названия"}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <ScanButton
                 disabled={!online || pending}
                 onClick={() => setScannerOpen(true)}
                 label="Сканировать товары для отправки"
+              />
+              <ManualProductSearch
+                query={manualQuery}
+                onQueryChange={setManualQuery}
+                candidates={matchingManualCandidates}
+                ready={isSearchReady(manualQuery, 3)}
+                disabled={pending}
+                onSelect={handleManualSelect}
               />
               <ScannedProductList
                 products={scannedProducts}
@@ -407,7 +526,7 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
                 <>
                   <div className="rounded-xl border border-border bg-muted/20 p-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-medium">
+                      <p className="min-w-0 font-medium break-words [overflow-wrap:anywhere]">
                         {details.sourceShopName?.trim() || `Филиал ${details.sourceShopId.slice(0, 8)}`}
                         {" → "}
                         {details.destinationShopName?.trim() || `Филиал ${details.destinationShopId.slice(0, 8)}`}
@@ -424,6 +543,14 @@ export function BranchTransferDialog({ context }: { context: BranchContext }) {
                     disabled={!online || pending || remainingItems.length === 0}
                     onClick={() => setScannerOpen(true)}
                     label={mode === "receive" ? "Сканировать полученные товары" : "Сканировать возвращённые товары"}
+                  />
+                  <ManualProductSearch
+                    query={manualQuery}
+                    onQueryChange={setManualQuery}
+                    candidates={matchingManualCandidates}
+                    ready={isSearchReady(manualQuery, 3)}
+                    disabled={pending || remainingItems.length === 0}
+                    onSelect={handleManualSelect}
                   />
                   <ScannedProductList
                     products={scannedProducts}
@@ -523,6 +650,69 @@ function ModeButton({
   )
 }
 
+function ManualProductSearch({
+  query,
+  onQueryChange,
+  candidates,
+  ready,
+  disabled,
+  onSelect,
+}: {
+  query: string
+  onQueryChange: (query: string) => void
+  candidates: ManualSearchCandidate[]
+  ready: boolean
+  disabled: boolean
+  onSelect: (candidate: ManualSearchCandidate) => void
+}) {
+  return (
+    <section className="space-y-2 rounded-xl border border-border/70 bg-muted/20 p-3">
+      <div>
+        <h3 className="text-sm font-semibold">Или найдите товар вручную</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">По названию, артикулу или точному весу, например 1,25 г.</p>
+      </div>
+      <ProductSearch
+        value={query}
+        onChange={onQueryChange}
+        showScanner={false}
+        placeholder="Артикул, название или 1,25 г..."
+        className="w-full"
+        inputClassName="h-11 rounded-lg bg-background"
+      />
+      {query.trim() && !ready ? (
+        <p className="text-xs text-muted-foreground">Введите от 3 символов или укажите вес в граммах.</p>
+      ) : ready && candidates.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+          Товары не найдены. Проверьте название, артикул или вес.
+        </p>
+      ) : candidates.length > 0 ? (
+        <ul className="max-h-56 space-y-1 overflow-y-auto">
+          {candidates.map((candidate) => (
+            <li key={candidate.id}>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onSelect(candidate)}
+                className="flex min-h-12 w-full min-w-0 items-center gap-3 rounded-lg border border-border/60 bg-background px-3 py-2 text-left transition-colors hover:border-primary/40 hover:bg-primary/5 disabled:opacity-50"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block whitespace-normal break-words text-sm font-medium leading-snug">
+                    {candidate.name}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {candidate.sku} · {candidate.weight.toLocaleString("ru-RU", { maximumFractionDigits: 3 })} г
+                  </span>
+                </span>
+                <Plus className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  )
+}
+
 function ScanButton({
   disabled,
   onClick,
@@ -559,7 +749,7 @@ function ScannedProductList({
       {products.map((product) => (
         <li key={product.id} className="flex items-center gap-3 px-3 py-2.5">
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{product.name}</span>
+            <span className="block whitespace-normal break-words text-sm font-medium leading-snug [overflow-wrap:anywhere]">{product.name}</span>
             <span className="text-xs text-muted-foreground">{product.sku}</span>
           </span>
           <button
@@ -623,7 +813,7 @@ function TransferPicker({
                 }`}
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium">
+                  <span className="min-w-0 whitespace-normal break-words text-left text-sm font-medium leading-snug [overflow-wrap:anywhere]">
                     {counterpartName?.trim() || `Филиал ${(
                       mode === "receive" ? transfer.sourceShopId : transfer.destinationShopId
                     ).slice(0, 8)}`}

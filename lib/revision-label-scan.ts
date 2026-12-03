@@ -73,7 +73,7 @@ export async function processRevisionLabel(
   return {
     kind: "rejected",
     result: transaction.result,
-    reason: check.reason,
+    reason: check.reason === "verification_failed" ? "validation_error" : check.reason,
     check,
     rolledBack: transaction.rollback(),
   }

@@ -94,13 +94,50 @@ test("transfer controls appear only for users with multiple accessible branches"
   const inventory = read("../components/crm/screens/sklad/index.tsx")
   const actions = read("../app/actions/transfers.ts")
 
-  assert.match(inventory, /hasMultiBranchAccess\(branchContext\) && <BranchTransferDialog context=\{branchContext\} \/>/)
+  assert.match(inventory, /hasMultiBranchAccess\(branchContext\) && <BranchTransferDialog context=\{branchContext\} products=\{products\} \/>/)
   assert.match(actions, /context\.profile\.status !== "approved"/)
   assert.match(actions, /branchContext\.branches\.find/)
   assert.match(actions, /rpc\("begin_branch_transfer"/)
   assert.match(actions, /rpc\("receive_branch_transfer_items"/)
   assert.match(actions, /rpc\("cancel_branch_transfer"/)
   assert.match(actions, /rpc\("resolve_branch_transfer_scan"/)
+})
+
+test("received branch products keep their original QR identity at the destination", () => {
+  const migration = read("../supabase/migrations/030_transferred_product_qr_validation.sql")
+  const schema = read("../supabase/schema.sql")
+  const action = read("../app/actions/qr.ts")
+  const productSearch = read("../components/crm/product-search.tsx")
+
+  assert.match(migration, /FUNCTION public\.is_received_branch_product_qr\(/)
+  assert.match(migration, /p\.business_id = v_business_id[\s\S]*?p\.current_location_shop_id = v_active_shop_id/)
+  assert.match(migration, /i\.status = 'received'[\s\S]*?t\.destination_shop_id = v_active_shop_id/)
+  assert.match(migration, /origin\.seq_id = _qr_shop_seq_id/)
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.is_received_branch_product_qr\(text, integer\)[\s\S]*?TO authenticated/)
+  assert.doesNotMatch(migration, /purchase_price|selling_price|cost_price/i)
+  assert.match(migration, /'weight', p\.weight/)
+  assert.match(schema, /\\ir migrations\/030_transferred_product_qr_validation\.sql/)
+  assert.match(action, /rpc\(\s*"is_received_branch_product_qr"/)
+  assert.match(productSearch, /checkQrShop\(parsed\.shopSeqId, parsed\.sku\)/)
+})
+
+test("branch transfer manual search supports names and exact gram weights on mobile", () => {
+  const transfer = read("../components/crm/screens/sklad/branch-transfer-dialog.tsx")
+  const inventory = read("../components/crm/screens/sklad/index.tsx")
+  const branchControl = read("../components/crm/branch-control.tsx")
+  const actions = read("../app/actions/transfers.ts")
+  const migration = read("../supabase/migrations/030_transferred_product_qr_validation.sql")
+
+  assert.match(transfer, /<ProductSearch[\s\S]*?showScanner=\{false\}/)
+  assert.match(transfer, /parseProductSearchQuery/)
+  assert.match(transfer, /candidate\.weight - parsed\.value/)
+  assert.match(transfer, /resolveBranchTransferScan\(/)
+  assert.match(transfer, /whitespace-normal break-words/)
+  assert.match(inventory, /BranchTransferDialog context=\{branchContext\} products=\{products\}/)
+  assert.match(branchControl, /<textarea[\s\S]*?Длинное название можно просматривать и редактировать в несколько строк/)
+  assert.match(branchControl, /overflow-wrap:anywhere/)
+  assert.match(actions, /weight: number/)
+  assert.match(migration, /'weight', p\.weight/)
 })
 
 test("request context exposes the database-authorized branch context", () => {

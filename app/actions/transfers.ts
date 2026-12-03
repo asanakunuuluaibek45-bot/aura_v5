@@ -30,6 +30,7 @@ export type BranchTransferItem = {
   productId: string
   sku: string | null
   productName: string
+  weight: number
   status: BranchTransferItemStatus
   qrShopId: string
   qrShopSeqId: number | null
@@ -202,10 +203,12 @@ function parseTransferDetails(value: unknown): BranchTransferDetails | null {
     const qrShopId = asString(item?.qr_shop_id)
     if (!productId || !productName || !qrShopId || !isItemStatus(status)) continue
     const qrShopSeqId = item?.qr_shop_seq_id
+    const weight = item?.weight
     items.push({
       productId,
       sku: asNullableString(item?.sku),
       productName,
+      weight: typeof weight === "number" && Number.isFinite(weight) && weight >= 0 ? weight : 0,
       status,
       qrShopId,
       qrShopSeqId:

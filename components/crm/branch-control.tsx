@@ -134,7 +134,7 @@ export function BranchControl({
           <>
             <DialogHeader>
               <DialogTitle>Филиалы бизнеса</DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="max-w-full break-words [overflow-wrap:anywhere]">
                 {businessName?.trim() || "Бизнес"} · активный филиал: {activeName}
               </DialogDescription>
             </DialogHeader>
@@ -144,20 +144,20 @@ export function BranchControl({
                 return (
                   <div
                     key={branch.shopId}
-                    className="flex items-center gap-2 rounded-xl border border-border p-3"
+                    className="flex min-w-0 items-start gap-2 rounded-xl border border-border p-3"
                   >
                     <button
                       type="button"
                       onClick={() => handleSwitch(branch.shopId)}
                       disabled={!online || pending || selected}
                       aria-current={selected ? "true" : undefined}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-default"
+                      className="flex min-w-0 flex-1 items-start gap-2 text-left disabled:cursor-default"
                     >
-                      <Store className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      <Store className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 whitespace-normal break-words text-sm font-medium leading-snug [overflow-wrap:anywhere]">
                         {branch.shopName?.trim() || "Филиал без названия"}
                       </span>
-                      {selected && <Check className="h-4 w-4 shrink-0 text-primary" aria-label="Активный" />}
+                      {selected && <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-label="Активный" />}
                     </button>
                     {canManage && selected && (
                       <Button
@@ -231,16 +231,33 @@ export function BranchControl({
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSave} className="space-y-4">
-              <input
-                autoFocus
-                maxLength={200}
-                required
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                aria-label="Название филиала"
-                placeholder="Например, Центральный"
-                className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
+              {mode === "rename" ? (
+                <textarea
+                  autoFocus
+                  maxLength={200}
+                  required
+                  rows={2}
+                  value={name}
+                  onChange={(event) => setName(event.target.value.replace(/[\r\n]+/g, " "))}
+                  aria-label="Название филиала"
+                  placeholder="Например, Центральный"
+                  className="min-h-14 w-full resize-y whitespace-pre-wrap break-words rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              ) : (
+                <input
+                  autoFocus
+                  maxLength={200}
+                  required
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  aria-label="Название филиала"
+                  placeholder="Например, Центральный"
+                  className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              )}
+              {mode === "rename" && (
+                <p className="text-xs text-muted-foreground">Длинное название можно просматривать и редактировать в несколько строк.</p>
+              )}
               {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
               <div className="flex justify-end gap-2">
                 <Button

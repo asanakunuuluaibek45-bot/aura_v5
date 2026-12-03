@@ -62,7 +62,7 @@ export function ProductSearch({
 
     // 2. Проверяем магазин до учёта сканирования, если QR содержит его ID.
     if (parsed.shopSeqId !== null) {
-      checkQrShop(parsed.shopSeqId)
+      checkQrShop(parsed.shopSeqId, parsed.sku)
         .then((check) => {
           if (!check.ok && check.reason === "foreign_shop") {
             const own = check.ownShopName
@@ -72,6 +72,14 @@ export function ProductSearch({
               `Ошибка: QR-код принадлежит другому магазину (ID ${check.scannedSeqId}). Ваш магазин (${own})`,
               { duration: 6000 },
             )
+            return
+          }
+          if (!check.ok && check.reason === "verification_failed") {
+            toast.error("Не удалось проверить QR-код после перемещения. Повторите сканирование.")
+            return
+          }
+          if (!check.ok && check.reason === "unauthorized") {
+            toast.error("Не удалось проверить QR-код. Войдите в систему и повторите сканирование.")
             return
           }
           if (check.ok) onScan?.(parsed.sku)

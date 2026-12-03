@@ -128,12 +128,19 @@ try {
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/025_reload_postgrest_schema_cache.sql", root))])
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/026_branch_creation_approval.sql", root))])
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/027_admin_shop_profile_and_required_address.sql", root))])
+  await psql(["-f", fileURLToPath(new URL("supabase/migrations/030_transferred_product_qr_validation.sql", root))])
+  await psql([], `ALTER TABLE public.products ADD COLUMN IF NOT EXISTS weight numeric NOT NULL DEFAULT 0;`)
 
   const preserved = await psql([], `
     SELECT count(*) || ':' || count(*) FILTER (WHERE current_location_shop_id = shop_id)
     FROM public.products;
   `)
   assert.equal(preserved, "4:4", "legacy product rows and QR locations must be preserved")
+  await psql([], `
+    UPDATE public.products
+       SET sku = 'AA1000', weight = 1.25
+     WHERE id = '${productA}';
+  `)
   await psql([], `
     INSERT INTO public.products (
       id, shop_id, business_id, current_location_shop_id, created_by, name, sku
@@ -350,6 +357,11 @@ try {
      );`,
   )
   assert.equal(JSON.parse(notReceivedSale.split(/\r?\n/).at(-1)).code, "awaiting_receipt")
+  const inTransitQr = await scopedSql(
+    sellerA,
+    `SELECT public.is_received_branch_product_qr('AA1000', 1);`,
+  )
+  assert.equal(inTransitQr.split(/\r?\n/).at(-1), "f", "an in-transit QR is not accepted at the destination")
 
   const transitState = await psql([], `
     SELECT t.status || ':' || i.status || ':' ||
@@ -403,6 +415,16 @@ try {
     WHERE t.id = '${transferId}';
   `)
   assert.equal(receivedState, "received:received:true:true:2")
+  const acceptedTransferredQr = await scopedSql(
+    sellerA,
+    `SELECT public.is_received_branch_product_qr('AA1000', 1);`,
+  )
+  assert.equal(acceptedTransferredQr.split(/\r?\n/).at(-1), "t", "the received product keeps its original QR identity")
+  const wrongOriginQr = await scopedSql(
+    sellerA,
+    `SELECT public.is_received_branch_product_qr('AA1000', 2);`,
+  )
+  assert.equal(wrongOriginQr.split(/\r?\n/).at(-1), "f", "the same SKU with a different origin number is rejected")
 
   const acceptedOldQrSale = await scopedSql(
     sellerA,
@@ -442,6 +464,7 @@ try {
   assert.equal(partialTransferDetails.destination_shop_name, "Второй филиал")
   assert.equal(partialTransferDetails.items.length, 2)
   assert.equal(partialTransferDetails.items[0].qr_shop_seq_id, 1)
+  assert.equal(typeof partialTransferDetails.items[0].weight, "number")
   const inboundScanMatch = await scopedSql(
     sellerA,
     `SELECT product_id || ':' || sku || ':' || product_name || ':' || item_status
