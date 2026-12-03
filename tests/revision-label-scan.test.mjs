@@ -4,7 +4,7 @@ import { createRevisionScanTracker, processRevisionLabel } from "../lib/revision
 import { recordRevisionScan } from "../lib/inventory-revision.ts"
 
 const foreign = { ok: false, reason: "foreign_shop", scannedSeqId: 2, ownSeqId: 1, ownShopName: null }
-const valid = { ok: true, shopSeqId: 1, shopName: null }
+const valid = { ok: true, shopSeqId: 2, shopName: null }
 const label = { sku: "A", shopSeqId: 2 }
 function deferred() {
   let resolve, reject
@@ -14,7 +14,7 @@ function deferred() {
 function store(initial = []) {
   const tracker = createRevisionScanTracker()
   let ids = [...initial]
-  const products = ["A", "B"].map(id => ({ id, sku: id, name: id, status: "in_stock" }))
+  const products = ["A", "B"].map(id => ({ id, sku: id, name: id, status: "in_stock", shop_seq_id: 2 }))
   return {
     tracker,
     ids: () => ids,
@@ -22,9 +22,11 @@ function store(initial = []) {
     mark(id) { tracker.invalidate(id); if (!ids.includes(id)) ids.push(id) },
     undo(id) { tracker.invalidate(id); ids = ids.filter(value => value !== id) },
     reset() { tracker.reset(); ids = [] },
-    begin(sku) {
-      const result = recordRevisionScan(products, ids, sku)
-      if (result.status === "not_found") return { result, confirm() {}, rollback: () => false }
+    begin(sku, shopSeqId) {
+      const result = recordRevisionScan(products, ids, sku, shopSeqId)
+      if (result.status === "not_found" || result.status === "ambiguous") {
+        return { result, confirm() {}, rollback: () => false }
+      }
       if (result.status === "checked") ids = [...ids, result.product.id]
       const ticket = tracker.begin(result.product.id, result.status === "checked")
       return {
@@ -140,4 +142,18 @@ test("missing SKU never creates a mark", async () => {
   const result = await processRevisionLabel({ sku: "missing", shopSeqId: null }, s.begin, async () => valid)
   assert.equal(result.result.status, "not_found")
   assert.deepEqual(s.ids(), [])
+})
+
+test("revision passes QR origin and SKU to server validation", async () => {
+  const s = store()
+  const result = await processRevisionLabel(
+    { sku: "A", shopSeqId: 2 },
+    s.begin,
+    async (shopSeqId, sku) => {
+      assert.equal(shopSeqId, 2)
+      assert.equal(sku, "A")
+      return valid
+    },
+  )
+  assert.equal(result.kind, "accepted")
 })

@@ -22,6 +22,7 @@ const productAtDestination = "11111111-aaaa-4aaa-8aaa-111111111111"
 const transferRequest = "99999999-9999-4999-8999-999999999991"
 const productPartialA = "12121212-1212-4121-8121-121212121201"
 const productPartialB = "12121212-1212-4121-8121-121212121202"
+const productDuplicateSku = "12121212-1212-4121-8121-121212121209"
 const productCancelA = "12121212-1212-4121-8121-121212121203"
 const productCancelB = "12121212-1212-4121-8121-121212121204"
 const productPartialCancelA = "12121212-1212-4121-8121-121212121205"
@@ -138,6 +139,23 @@ try {
      WHERE shop_id = '22222222-2222-4222-8222-222222222222';
   `)
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/031_fiscal_receipt_default.sql", root))])
+  await psql(["-f", fileURLToPath(new URL("supabase/migrations/032_fast_branch_qr_scan.sql", root))])
+  const qrIndexes = await psql([], `
+    SELECT indexname
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname IN (
+        'products_location_normalized_sku_scan_idx',
+        'branch_transfer_items_received_qr_idx',
+        'branch_transfer_items_in_transit_scan_idx'
+      )
+    ORDER BY indexname;
+  `)
+  assert.deepEqual(qrIndexes.split(/\r?\n/), [
+    "branch_transfer_items_in_transit_scan_idx",
+    "branch_transfer_items_received_qr_idx",
+    "products_location_normalized_sku_scan_idx",
+  ])
   const receiptDefaults = await psql([], `
     SELECT count(*) || ':' ||
            count(*) FILTER (WHERE default_receipt_type = 'ask') || ':' ||
@@ -288,6 +306,24 @@ try {
     `SELECT count(*) FROM public.resolve_branch_transfer_scan('AA1001', 2, NULL);`,
   )
   assert.equal(wrongSourceQr.split(/\r?\n/).at(-1), "0", "a QR from another branch cannot resolve source stock")
+  await psql([], `
+    INSERT INTO public.products (
+      id, shop_id, business_id, current_location_shop_id, created_by, name, sku
+    ) VALUES (
+      '${productDuplicateSku}', '${shopA}', '${shopA}', '${shopA}', '${adminA}', 'Duplicate SKU', 'AA1001'
+    );
+  `)
+  const ambiguousSourceQr = await scopedSql(
+    adminA,
+    `SELECT product_id || ':' || product_name
+     FROM public.resolve_branch_transfer_scan('AA1001', 1, NULL)
+     ORDER BY product_id;`,
+  )
+  assert.deepEqual(ambiguousSourceQr.split(/\r?\n/).slice(-2), [
+    `${productPartialA}:Partial A`,
+    `${productDuplicateSku}:Duplicate SKU`,
+  ])
+  await psql([], `DELETE FROM public.products WHERE id = '${productDuplicateSku}';`)
 
   const accessChecks = await scopedSql(
     sellerA,

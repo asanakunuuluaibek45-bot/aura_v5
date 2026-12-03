@@ -8,7 +8,7 @@ import { Button } from "@/components/shared/ui/button"
 import { Input } from "@/components/shared/ui/input"
 import { AlertTriangle, EyeOff, Image as ImageIcon, Keyboard, RefreshCw, X, Zap, ZapOff } from "lucide-react"
 import { playScanBeep } from "@/lib/sound"
-import { parseQrCode } from "@/lib/qr-code"
+import { getQrIdentityKey, parseQrCode } from "@/lib/qr-code"
 import { getCameraPermissionError, readCameraPermissionState } from "@/lib/camera-permission"
 import { toast } from "sonner"
 import {
@@ -34,6 +34,7 @@ interface BarcodeScannerProps {
   onScan: (code: string) => void
   continuousScan?: boolean
   checkedSkus?: Set<string>
+  checkedQrIdentities?: Set<string>
   revisionStats?: { total: number; checked: number; remaining: number }
 }
 
@@ -53,18 +54,21 @@ export function BarcodeScannerModal({
   onScan,
   continuousScan = false,
   checkedSkus,
+  checkedQrIdentities,
   revisionStats,
 }: BarcodeScannerProps) {
   const onScanRef = useRef(onScan)
   const onCloseRef = useRef(onClose)
   const checkedSkusRef = useRef(checkedSkus)
+  const checkedQrIdentitiesRef = useRef(checkedQrIdentities)
   const previousRemainingRef = useRef(revisionStats?.remaining ?? 0)
 
   useEffect(() => {
     onScanRef.current = onScan
     onCloseRef.current = onClose
     checkedSkusRef.current = checkedSkus
-  }, [checkedSkus, onScan, onClose])
+    checkedQrIdentitiesRef.current = checkedQrIdentities
+  }, [checkedQrIdentities, checkedSkus, onScan, onClose])
 
   useEffect(() => {
     if (!revisionStats) return
@@ -126,7 +130,7 @@ export function BarcodeScannerModal({
   const drawOverlay = useCallback((codes: OverlayBarcode[]) => {
     const canvas = overlayCanvasRef.current
     const video = videoRef.current
-    if (!canvas || !video || !checkedSkusRef.current) return
+    if (!canvas || !video || (!checkedSkusRef.current && !checkedQrIdentitiesRef.current)) return
 
     const bounds = canvas.getBoundingClientRect()
     if (bounds.width <= 0 || bounds.height <= 0) return
@@ -154,15 +158,23 @@ export function BarcodeScannerModal({
 
     const now = Date.now()
     const detections: OverlayTrack[] = codes.map((code) => {
-      const sku = parseQrCode(code.text).sku.trim().toLocaleUpperCase("ru-RU")
-      const key = sku || code.text.trim().toLocaleUpperCase("ru-RU")
+      const parsed = parseQrCode(code.text)
+      const sku = parsed.sku.trim().toLocaleUpperCase("ru-RU")
+      const key = sku
+        ? getQrIdentityKey(sku, parsed.shopSeqId)
+        : code.text.trim().toLocaleUpperCase("ru-RU")
       return { key, text: code.text, points: code.points, lastSeenAt: now }
     }).filter((track) => track.key && track.points.length >= 2)
     const tracks = updateOverlayTrackCache(overlayTracksRef.current, detections, now)
 
     for (const track of tracks) {
-      const sku = parseQrCode(track.text).sku.trim().toLocaleUpperCase("ru-RU")
-      const isChecked = Boolean(sku && checkedSkusRef.current.has(sku))
+      const parsed = parseQrCode(track.text)
+      const sku = parsed.sku.trim().toLocaleUpperCase("ru-RU")
+      const isChecked = Boolean(sku && (
+        parsed.shopSeqId !== null && checkedQrIdentitiesRef.current
+          ? checkedQrIdentitiesRef.current.has(getQrIdentityKey(sku, parsed.shopSeqId))
+          : checkedSkusRef.current?.has(sku)
+      ))
       const opacity = getOverlayTrackOpacity(now - track.lastSeenAt)
       if (opacity <= 0) continue
       const points = mapVideoPointsToViewport(track.points, transform)
@@ -276,9 +288,16 @@ export function BarcodeScannerModal({
       const clean = text.trim()
       if (clean.length < 3 || closedRef.current) return
 
-      if (checkedSkusRef.current) {
-        const sku = parseQrCode(clean).sku.trim().toLocaleUpperCase("ru-RU")
-        if (!shouldProcessRevisionSku(sku, checkedSkusRef.current, handledRevisionSkusRef.current)) return
+      if (checkedSkusRef.current || checkedQrIdentitiesRef.current) {
+        const parsed = parseQrCode(clean)
+        const sku = parsed.sku.trim().toLocaleUpperCase("ru-RU")
+        const scanKey = parsed.shopSeqId !== null && checkedQrIdentitiesRef.current
+          ? getQrIdentityKey(sku, parsed.shopSeqId)
+          : sku
+        const alreadyChecked = parsed.shopSeqId !== null && checkedQrIdentitiesRef.current
+          ? checkedQrIdentitiesRef.current
+          : checkedSkusRef.current
+        if (!alreadyChecked || !shouldProcessRevisionSku(scanKey, alreadyChecked, handledRevisionSkusRef.current)) return
       }
 
       if (continuousScan) {
@@ -537,7 +556,7 @@ export function BarcodeScannerModal({
                 )
                 if (found.length > 0) {
                   setIsBadQuality(false)
-                  if (checkedSkusRef.current) {
+                  if (checkedSkusRef.current || checkedQrIdentitiesRef.current) {
                     drawOverlay(found.map((barcode) => {
                       const box = barcode.boundingBox
                       const points = Array.isArray(barcode.cornerPoints) && barcode.cornerPoints.length >= 2
@@ -595,7 +614,7 @@ export function BarcodeScannerModal({
             setIsBadQuality(false)
             checksumErrorCountRef.current = 0
             lastOverlayRenderAt = Date.now()
-            if (checkedSkusRef.current) {
+            if (checkedSkusRef.current || checkedQrIdentitiesRef.current) {
               const resultPoints = result.getResultPoints().map((point) => ({
                 x: point.getX(),
                 y: point.getY(),
@@ -612,7 +631,7 @@ export function BarcodeScannerModal({
           }
 
           const now = Date.now()
-          if (checkedSkusRef.current && now - lastOverlayRenderAt >= 135) {
+          if ((checkedSkusRef.current || checkedQrIdentitiesRef.current) && now - lastOverlayRenderAt >= 135) {
             drawOverlay([])
             lastOverlayRenderAt = now
           }
@@ -775,7 +794,7 @@ export function BarcodeScannerModal({
               isFrontCamera ? "scale-x-[-1]" : ""
             }`}
           />
-          {checkedSkus !== undefined && (
+          {(checkedSkus !== undefined || checkedQrIdentities !== undefined) && (
             <canvas
               ref={overlayCanvasRef}
               aria-hidden="true"

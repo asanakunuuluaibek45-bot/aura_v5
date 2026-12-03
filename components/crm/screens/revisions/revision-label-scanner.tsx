@@ -4,22 +4,42 @@ import { useCallback, useRef, useState } from "react"
 import { BarcodeScannerModal } from "@/components/crm/BarcodeScannerModal"
 import { Camera } from "lucide-react"
 import { Button } from "@/components/shared/ui/button"
-import { parseQrCode } from "@/lib/qr-code"
+import { getQrIdentityKey, parseQrCode } from "@/lib/qr-code"
 import { getLocalDB } from "@/lib/local-db/db"
 import { checkLocalRevisionShop } from "@/lib/revision-offline"
+import { checkQrShop } from "@/app/actions/qr"
 import { processRevisionLabel, type RevisionScanTransaction } from "@/lib/revision-label-scan"
+import type { RevisionScanResult } from "@/lib/inventory-revision"
 
 type RevisionLabelScannerProps = {
   shopId: string | null
-  onScan: (sku: string) => RevisionScanTransaction
+  onScan: (sku: string, shopSeqId: number | null) => RevisionScanTransaction
   checkedSkus: Set<string>
+  checkedQrIdentities: Set<string>
   stats: { total: number; checked: number; remaining: number }
 }
 
-export function RevisionLabelScanner({ onScan, checkedSkus, stats, shopId }: RevisionLabelScannerProps) {
+function scanResultMessage(result: RevisionScanResult, sku: string): string {
+  if (result.status === "not_found") return "Не найдено на складе: " + sku
+  if (result.status === "ambiguous") {
+    const names = result.candidates.slice(0, 3).map((product) => product.name).join(" · ")
+    return names
+      ? `Несколько товаров с артикулом ${sku}: ${names}. Уточните товар вручную.`
+      : `Несколько товаров с артикулом ${sku}. Уточните товар вручную.`
+  }
+  return (result.status === "checked" ? "Отмечено: " : "Уже проверено: ") + result.product.name
+}
+
+export function RevisionLabelScanner({
+  onScan,
+  checkedSkus,
+  checkedQrIdentities,
+  stats,
+  shopId,
+}: RevisionLabelScannerProps) {
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState("")
-  const pendingSkusRef = useRef(new Set<string>())
+  const pendingIdentitiesRef = useRef(new Set<string>())
   const latestScanRef = useRef(0)
 
   const handleScan = useCallback(async (raw: string) => {
@@ -31,37 +51,38 @@ export function RevisionLabelScanner({ onScan, checkedSkus, stats, shopId }: Rev
     }
 
     const sku = parsed.sku.trim().toLocaleUpperCase("ru-RU")
-    if (pendingSkusRef.current.has(sku)) {
+    const identityKey = getQrIdentityKey(sku, parsed.shopSeqId)
+    if (pendingIdentitiesRef.current.has(identityKey)) {
       setStatus("Эта этикетка ещё проверяется")
       return
     }
-    pendingSkusRef.current.add(sku)
+    pendingIdentitiesRef.current.add(identityKey)
     const scanId = ++latestScanRef.current
     try {
       const outcome = await processRevisionLabel(
         { ...parsed, sku },
         onScan,
-        async (seqId) => {
+        async (seqId, scannedSku) => {
           if (!shopId) return { ok: false, reason: "unauthorized" }
-          const db = await getLocalDB()
-          const settings = await db.get("shop_settings", shopId)
-          const ownSeqId = typeof settings?.seq_id === "number" ? settings.seq_id : null
-          if (ownSeqId !== null) return checkLocalRevisionShop(seqId, ownSeqId)
-          if (!navigator.onLine) return { ok: false, reason: "unauthorized" }
-          // Browser SDK respects the existing RLS, and works in both native and web.
-          const { createClient } = await import("@/lib/supabase/client")
-          const { data, error } = await createClient().from("shop_settings").select("shop_id, seq_id, shop_name").eq("shop_id", shopId).maybeSingle()
-          if (error || !data) return { ok: false, reason: "unauthorized" }
-          await db.put("shop_settings", data)
-          return checkLocalRevisionShop(seqId, data.seq_id)
+          try {
+            const db = await getLocalDB()
+            const settings = await db.get("shop_settings", shopId)
+            const ownSeqId = typeof settings?.seq_id === "number" ? settings.seq_id : null
+            if (ownSeqId === seqId) return checkLocalRevisionShop(seqId, ownSeqId)
+          } catch {
+            // Fall through to the server check when the local cache is unavailable.
+          }
+          if (!navigator.onLine) return { ok: false, reason: "verification_failed" }
+          return checkQrShop(seqId, scannedSku)
         },
         (result, pending) => {
-          const message = result.status === "not_found"
-            ? "Не найдено на складе: " + sku
-            : (result.status === "checked" ? "Отмечено: " : "Уже проверено: ") + result.product.name
-          setStatus(message + (pending ? " · проверка магазина…" : ""))
+          setStatus(scanResultMessage(result, sku) + (pending ? " · проверка магазина…" : ""))
         },
       )
+      if (outcome.kind === "unmatched") {
+        if (scanId === latestScanRef.current) setStatus(scanResultMessage(outcome.result, sku))
+        return
+      }
       if (outcome.kind === "rejected") {
         const prefix = outcome.rolledBack ? "Отметка отменена. " : ""
         const message = outcome.reason === "foreign_shop"
@@ -75,12 +96,10 @@ export function RevisionLabelScanner({ onScan, checkedSkus, stats, shopId }: Rev
         return
       }
       const result = outcome.result
-      const message = result.status === "not_found"
-        ? "Не найдено на складе: " + sku
-        : (result.status === "checked" ? "Отмечено: " : "Уже проверено: ") + result.product.name
+      const message = scanResultMessage(result, sku)
       if (scanId === latestScanRef.current) setStatus(message)
     } finally {
-      pendingSkusRef.current.delete(sku)
+      pendingIdentitiesRef.current.delete(identityKey)
     }
   }, [onScan, shopId])
 
@@ -105,6 +124,7 @@ export function RevisionLabelScanner({ onScan, checkedSkus, stats, shopId }: Rev
           <BarcodeScannerModal
             continuousScan
             checkedSkus={checkedSkus}
+            checkedQrIdentities={checkedQrIdentities}
             revisionStats={stats}
             onClose={() => setOpen(false)}
             onScan={(raw) => { void handleScan(raw) }}

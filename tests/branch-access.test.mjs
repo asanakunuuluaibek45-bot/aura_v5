@@ -121,6 +121,16 @@ test("received branch products keep their original QR identity at the destinatio
   assert.match(productSearch, /checkQrShop\(parsed\.shopSeqId, parsed\.sku\)/)
 })
 
+test("branch QR lookups have normalized-SKU indexes and return duplicate matches for disambiguation", () => {
+  const migration = read("../supabase/migrations/032_fast_branch_qr_scan.sql")
+  const schema = read("../supabase/schema.sql")
+  assert.match(migration, /products_location_normalized_sku_scan_idx[\s\S]*?upper\(btrim\(sku\)\)/)
+  assert.match(migration, /branch_transfer_items_received_qr_idx[\s\S]*?WHERE status = 'received'/)
+  assert.match(migration, /branch_transfer_items_in_transit_scan_idx[\s\S]*?WHERE status = 'in_transit'/)
+  assert.match(migration, /RETURN QUERY[\s\S]*?upper\(btrim\(p\.sku\)\)[\s\S]*?LIMIT 2/)
+  assert.match(schema, /\\ir migrations\/032_fast_branch_qr_scan\.sql/)
+})
+
 test("branch transfer manual search supports names and exact gram weights on mobile", () => {
   const transfer = read("../components/crm/screens/sklad/branch-transfer-dialog.tsx")
   const inventory = read("../components/crm/screens/sklad/index.tsx")
@@ -138,6 +148,24 @@ test("branch transfer manual search supports names and exact gram weights on mob
   assert.match(branchControl, /overflow-wrap:anywhere/)
   assert.match(actions, /weight: number/)
   assert.match(migration, /'weight', p\.weight/)
+})
+
+test("transfer scanning previews local matches without allowing pending scans to submit", () => {
+  const transfer = read("../components/crm/screens/sklad/branch-transfer-dialog.tsx")
+  assert.match(transfer, /getScanSuggestions\(manualCandidates, sku, qrShopSeqId\)/)
+  assert.match(transfer, /Похожие товары:/)
+  assert.match(transfer, /pendingProductScans\.length === 0/)
+  assert.match(transfer, /Проверяю QR-код на сервере…/)
+})
+
+test("revision resolves QR origin locally and validates transferred labels on the server", () => {
+  const revision = read("../components/crm/screens/revisions/index.tsx")
+  const scanner = read("../components/crm/screens/revisions/revision-label-scanner.tsx")
+  const barcode = read("../components/crm/BarcodeScannerModal.tsx")
+  assert.match(revision, /recordRevisionScan\(products, checkedIdsRef\.current, sku, qrShopSeqId\)/)
+  assert.match(scanner, /return checkQrShop\(seqId, scannedSku\)/)
+  assert.match(scanner, /checkedQrIdentities=\{checkedQrIdentities\}/)
+  assert.match(barcode, /getQrIdentityKey\(sku, parsed\.shopSeqId\)/)
 })
 
 test("request context exposes the database-authorized branch context", () => {

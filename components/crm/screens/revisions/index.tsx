@@ -6,6 +6,7 @@ import { Button } from "@/components/shared/ui/button"
 import { Input } from "@/components/shared/ui/input"
 import { RevisionLabelScanner } from "@/components/crm/screens/revisions/revision-label-scanner"
 import { createRevisionScanTracker, type RevisionScanTransaction } from "@/lib/revision-label-scan"
+import { getQrIdentityKey } from "@/lib/qr-code"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { filterProducts, normalizeText, parseProductSearchQuery } from "@/lib/product-search"
 import {
@@ -110,6 +111,14 @@ export function RevisionsScreen({
     ),
     [checkedProducts],
   )
+  const checkedQrIdentities = useMemo(
+    () => new Set(
+      checkedProducts
+        .filter((product) => product.sku && product.shop_seq_id != null)
+        .map((product) => getQrIdentityKey(product.sku!, product.shop_seq_id!)),
+    ),
+    [checkedProducts],
+  )
   const selectedCheckedProducts = useMemo(
     () => filterRevisionMetal(filterRevisionCategory(checkedProducts, category), metal),
     [category, metal, checkedProducts],
@@ -189,12 +198,12 @@ export function RevisionsScreen({
     toast("Отметка отменена: " + product.name)
   }, [])
 
-  const handleScan = useCallback((sku: string): RevisionScanTransaction => {
+  const handleScan = useCallback((sku: string, qrShopSeqId: number | null): RevisionScanTransaction => {
     setQuery("")
     setAutoMarkNotice("")
-    const result = recordRevisionScan(products, checkedIdsRef.current, sku)
+    const result = recordRevisionScan(products, checkedIdsRef.current, sku, qrShopSeqId)
     if (result.status === "checked") markProduct(result.product, false)
-    if (result.status === "not_found") {
+    if (result.status === "not_found" || result.status === "ambiguous") {
       return { result, confirm: () => {}, rollback: () => false }
     }
     const ticket = scanTrackerRef.current.begin(result.product.id, result.status === "checked")
@@ -359,6 +368,7 @@ export function RevisionsScreen({
               shopId={shopId}
               key={storageKey}
               checkedSkus={checkedSkus}
+              checkedQrIdentities={checkedQrIdentities}
               stats={{ total: totalCount, checked: checkedCount, remaining: remainingCount }}
               onScan={handleScan}
             />
