@@ -33,14 +33,16 @@ import {
   type BranchTransferStatus,
   type BranchTransferSummary,
 } from "@/app/actions/transfers"
+import { getProductsByIds } from "@/app/actions/products"
 import type { BranchContext } from "@/lib/supabase/current-shop"
 import type { Product } from "@/lib/types"
 import { parseQrCode } from "@/lib/qr-code"
+import { rememberReceivedQrIdentities } from "@/lib/qr-origin-registry"
 import { isSearchReady, normalizeText, parseProductSearchQuery } from "@/lib/product-search"
 import { useOnline } from "@/hooks/use-online"
 
 type TransferMode = "send" | "receive" | "cancel"
-type ScannedProduct = { id: string; sku: string; name: string }
+type ScannedProduct = { id: string; sku: string; name: string; qrShopSeqId: number | null }
 type PendingProductScan = {
   key: string
   sku: string
@@ -127,9 +129,11 @@ function makeRequestId(): string {
 export function BranchTransferDialog({
   context,
   products,
+  onProductSaved,
 }: {
   context: BranchContext
   products: Product[]
+  onProductSaved?: (product: Product) => void
 }) {
   const online = useOnline()
   const [open, setOpen] = useState(false)
@@ -335,7 +339,14 @@ export function BranchTransferDialog({
       selectedProductIdsRef.current.add(result.product.id)
       setScannedProducts((current) => [
         ...current,
-        { id: result.product.id, sku: result.product.sku, name: result.product.name },
+        {
+          id: result.product.id,
+          sku: result.product.sku,
+          name: result.product.name,
+          qrShopSeqId: qrShopSeqId ??
+            manualCandidates.find((candidate) => candidate.id === result.product.id)?.qrShopSeqId ??
+            null,
+        },
       ])
       sendRequestIdRef.current = null
       receiveRequestIdRef.current = null
@@ -402,13 +413,24 @@ export function BranchTransferDialog({
           operationSucceeded = true
         } else if (mode === "receive") {
           receiveRequestIdRef.current ??= makeRequestId()
+          const receivedProductIds = scannedProducts.map((product) => product.id)
+          const receivedQrIdentities = scannedProducts
+            .filter((product): product is ScannedProduct & { qrShopSeqId: number } => product.qrShopSeqId !== null)
+            .map((product) => ({ shopSeqId: product.qrShopSeqId, sku: product.sku }))
           await receiveBranchTransferItems(
             selectedTransferId,
-            scannedProducts.map((product) => product.id),
+            receivedProductIds,
             receiveRequestIdRef.current,
             reason.trim(),
           )
+          await rememberReceivedQrIdentities(activeShopId, receivedQrIdentities)
           receiveRequestIdRef.current = null
+          try {
+            const receivedProducts = await getProductsByIds(receivedProductIds)
+            receivedProducts.forEach((product) => onProductSaved?.(product))
+          } catch (error) {
+            console.warn("[branch-transfer] received products could not refresh local cache:", error)
+          }
           setScannedProducts([])
           selectedProductIdsRef.current.clear()
           setReason("")

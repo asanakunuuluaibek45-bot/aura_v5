@@ -8,7 +8,7 @@ import { Button } from "@/components/shared/ui/button"
 import { cn } from "@/lib/utils"
 import { parseProductSearchQuery } from "@/lib/product-search"
 import { parseQrCode } from "@/lib/qr-code"
-import { checkQrShop } from "@/app/actions/qr"
+import { validateQrIdentity } from "@/lib/qr-origin-registry"
 import { toast } from "sonner"
 
 const BarcodeScannerModal = dynamic(
@@ -62,7 +62,7 @@ export function ProductSearch({
     // одинаковый SKU из другого филиала не попал в чек во время проверки.
     if (parsed.shopSeqId !== null) {
       onChange("")
-      checkQrShop(parsed.shopSeqId, parsed.sku)
+      validateQrIdentity(null, parsed.shopSeqId, parsed.sku)
         .then((check) => {
           if (!check.ok && check.reason === "foreign_shop") {
             const own = check.ownShopName

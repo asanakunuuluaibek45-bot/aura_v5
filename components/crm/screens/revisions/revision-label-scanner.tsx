@@ -5,9 +5,7 @@ import { BarcodeScannerModal } from "@/components/crm/BarcodeScannerModal"
 import { Camera } from "lucide-react"
 import { Button } from "@/components/shared/ui/button"
 import { getQrIdentityKey, parseQrCode } from "@/lib/qr-code"
-import { getLocalDB } from "@/lib/local-db/db"
-import { checkLocalRevisionShop } from "@/lib/revision-offline"
-import { checkQrShop } from "@/app/actions/qr"
+import { validateQrIdentity } from "@/lib/qr-origin-registry"
 import { processRevisionLabel, type RevisionScanTransaction } from "@/lib/revision-label-scan"
 import type { RevisionScanResult } from "@/lib/inventory-revision"
 
@@ -62,19 +60,7 @@ export function RevisionLabelScanner({
       const outcome = await processRevisionLabel(
         { ...parsed, sku },
         onScan,
-        async (seqId, scannedSku) => {
-          if (!shopId) return { ok: false, reason: "unauthorized" }
-          try {
-            const db = await getLocalDB()
-            const settings = await db.get("shop_settings", shopId)
-            const ownSeqId = typeof settings?.seq_id === "number" ? settings.seq_id : null
-            if (ownSeqId === seqId) return checkLocalRevisionShop(seqId, ownSeqId)
-          } catch {
-            // Fall through to the server check when the local cache is unavailable.
-          }
-          if (!navigator.onLine) return { ok: false, reason: "verification_failed" }
-          return checkQrShop(seqId, scannedSku)
-        },
+        (seqId, scannedSku) => validateQrIdentity(shopId, seqId, scannedSku),
         (result, pending) => {
           setStatus(scanResultMessage(result, sku) + (pending ? " · проверка магазина…" : ""))
         },
