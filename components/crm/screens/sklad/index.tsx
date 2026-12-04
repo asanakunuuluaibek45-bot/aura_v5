@@ -473,7 +473,13 @@ export function SkladScreen({
           <p className="text-sm text-muted-foreground">{subtitle}</p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          {hasMultiBranchAccess(branchContext) && <BranchTransferDialog context={branchContext} products={products} />}
+          {hasMultiBranchAccess(branchContext) && (
+            <BranchTransferDialog
+              context={branchContext}
+              products={products}
+              onProductSaved={onProductSaved}
+            />
+          )}
           {showAdd && (
             <Button disabled={!online || shopFrozen} onClick={onAdd} title={shopFrozen ? "Добавление товаров отключено из-за неоплаты" : undefined} className="gap-1.5 w-full sm:w-auto disabled:grayscale">
               <Plus className="h-4 w-4" />

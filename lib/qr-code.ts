@@ -17,6 +17,13 @@ export type ParsedQr = {
   shopSeqId: number | null
 }
 
+export function getQrIdentityKey(sku: string, shopSeqId: number | null): string {
+  const normalizedSku = sku.trim().toLocaleUpperCase("ru-RU")
+  return shopSeqId === null
+    ? `sku:${normalizedSku}`
+    : `shop:${shopSeqId}:sku:${normalizedSku}`
+}
+
 const SHOP_SKU_RE = /^(\d+)\/([^/\s?#]+)\/?$/
 
 export function parseQrCode(raw: string): ParsedQr {

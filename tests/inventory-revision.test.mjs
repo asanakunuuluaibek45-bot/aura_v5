@@ -57,6 +57,24 @@ test("scan matches an exact SKU and duplicate scans do not decrement again", () 
   assert.deepEqual(first.checkedIds, ["RY00001"])
 })
 
+test("revision QR resolves duplicate SKUs by origin shop and refuses ambiguous legacy labels", () => {
+  const products = [
+    product("branch-one", { sku: "RY00042", shop_seq_id: 1 }),
+    product("branch-two", { sku: "RY00042", shop_seq_id: 2 }),
+  ]
+
+  const imported = recordRevisionScan(products, [], "ry00042", 2)
+  assert.equal(imported.status, "checked")
+  if (imported.status === "checked") assert.equal(imported.product.id, "branch-two")
+
+  const ambiguous = recordRevisionScan(products, [], "RY00042")
+  assert.equal(ambiguous.status, "ambiguous")
+  if (ambiguous.status === "ambiguous") {
+    assert.deepEqual(ambiguous.candidates.map(({ id }) => id), ["branch-one", "branch-two"])
+  }
+  assert.equal(recordRevisionScan(products, [], "RY00042", 3).status, "not_found")
+})
+
 test("revision sessions restore valid state and ignore malformed data", () => {
   assert.deepEqual(parseRevisionSession("{broken"), { checkedProductIds: [], finished: false })
   assert.deepEqual(parseRevisionSession(JSON.stringify({

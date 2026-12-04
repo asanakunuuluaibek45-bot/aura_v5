@@ -33,14 +33,21 @@ import {
   type BranchTransferStatus,
   type BranchTransferSummary,
 } from "@/app/actions/transfers"
+import { getProductsByIds } from "@/app/actions/products"
 import type { BranchContext } from "@/lib/supabase/current-shop"
 import type { Product } from "@/lib/types"
 import { parseQrCode } from "@/lib/qr-code"
+import { rememberReceivedQrIdentities } from "@/lib/qr-origin-registry"
 import { isSearchReady, normalizeText, parseProductSearchQuery } from "@/lib/product-search"
 import { useOnline } from "@/hooks/use-online"
 
 type TransferMode = "send" | "receive" | "cancel"
-type ScannedProduct = { id: string; sku: string; name: string }
+type ScannedProduct = { id: string; sku: string; name: string; qrShopSeqId: number | null }
+type PendingProductScan = {
+  key: string
+  sku: string
+  candidates: Pick<ManualSearchCandidate, "id" | "sku" | "name">[]
+}
 type ManualSearchCandidate = {
   id: string
   sku: string
@@ -77,6 +84,24 @@ function candidateFromProduct(product: Product): ManualSearchCandidate | null {
   }
 }
 
+function getScanSuggestions(
+  candidates: ManualSearchCandidate[],
+  sku: string,
+  qrShopSeqId: number | null,
+): Pick<ManualSearchCandidate, "id" | "sku" | "name">[] {
+  const exact = candidates.filter((candidate) => candidate.sku === sku)
+  const originMatches = qrShopSeqId === null
+    ? exact
+    : exact.filter((candidate) => candidate.qrShopSeqId === qrShopSeqId)
+  const similar = candidates.filter(
+    (candidate) => candidate.sku !== sku &&
+      (candidate.sku.startsWith(sku) || sku.startsWith(candidate.sku)),
+  )
+  return [...new Map(
+    [...originMatches, ...exact, ...similar].map((candidate) => [candidate.id, candidate]),
+  ).values()].slice(0, 4)
+}
+
 function statusLabel(status: BranchTransferStatus): string {
   switch (status) {
     case "in_transit": return "В пути"
@@ -104,9 +129,11 @@ function makeRequestId(): string {
 export function BranchTransferDialog({
   context,
   products,
+  onProductSaved,
 }: {
   context: BranchContext
   products: Product[]
+  onProductSaved?: (product: Product) => void
 }) {
   const online = useOnline()
   const [open, setOpen] = useState(false)
@@ -116,6 +143,7 @@ export function BranchTransferDialog({
   const [selectedTransferId, setSelectedTransferId] = useState("")
   const [destinationShopId, setDestinationShopId] = useState("")
   const [scannedProducts, setScannedProducts] = useState<ScannedProduct[]>([])
+  const [pendingProductScans, setPendingProductScans] = useState<PendingProductScan[]>([])
   const [manualQuery, setManualQuery] = useState("")
   const [reason, setReason] = useState("")
   const [statusMessage, setStatusMessage] = useState("")
@@ -179,6 +207,8 @@ export function BranchTransferDialog({
   const canSubmit =
     online &&
     !pending &&
+    pendingProductScans.length === 0 &&
+    pendingScansRef.current.size === 0 &&
     scannedProducts.length > 0 &&
     (mode !== "send" || Boolean(destinationShopId)) &&
     (mode !== "receive" || (Boolean(selectedTransferId) && (!partialReceipt || Boolean(reason.trim())))) &&
@@ -201,6 +231,7 @@ export function BranchTransferDialog({
     setDetails(null)
     setSelectedTransferId("")
     setScannedProducts([])
+    setPendingProductScans([])
     setManualQuery("")
     setReason("")
     setStatusMessage("")
@@ -235,6 +266,7 @@ export function BranchTransferDialog({
     setSelectedTransferId(transferId)
     setDetails(null)
     setScannedProducts([])
+    setPendingProductScans([])
     setManualQuery("")
     scanGenerationRef.current += 1
     pendingScansRef.current.clear()
@@ -271,7 +303,9 @@ export function BranchTransferDialog({
     const scanKey = `${generation}:${qrShopSeqId ?? "legacy"}:${sku}`
     if (pendingScansRef.current.has(scanKey)) return false
     pendingScansRef.current.add(scanKey)
-    setStatusMessage("Проверяю QR-код…")
+    const suggestions = getScanSuggestions(manualCandidates, sku, qrShopSeqId)
+    setPendingProductScans((current) => [...current, { key: scanKey, sku, candidates: suggestions }])
+    setStatusMessage("Проверяю QR-код на сервере…")
     try {
       const result = await resolveBranchTransferScan(
         sku,
@@ -280,7 +314,8 @@ export function BranchTransferDialog({
       )
       if (generation !== scanGenerationRef.current) return false
       if (result.kind === "ambiguous") {
-        setStatusMessage("Найдено несколько товаров с таким артикулом. Отсканируйте полный QR-код.")
+        setManualQuery(sku)
+        setStatusMessage("Сервер нашёл несколько изделий. Выберите подходящее в списке ниже.")
         return false
       }
       if (result.kind === "not_found") {
@@ -304,7 +339,14 @@ export function BranchTransferDialog({
       selectedProductIdsRef.current.add(result.product.id)
       setScannedProducts((current) => [
         ...current,
-        { id: result.product.id, sku: result.product.sku, name: result.product.name },
+        {
+          id: result.product.id,
+          sku: result.product.sku,
+          name: result.product.name,
+          qrShopSeqId: qrShopSeqId ??
+            manualCandidates.find((candidate) => candidate.id === result.product.id)?.qrShopSeqId ??
+            null,
+        },
       ])
       sendRequestIdRef.current = null
       receiveRequestIdRef.current = null
@@ -319,8 +361,9 @@ export function BranchTransferDialog({
       return false
     } finally {
       pendingScansRef.current.delete(scanKey)
+      setPendingProductScans((current) => current.filter((scan) => scan.key !== scanKey))
     }
-  }, [mode, pending, selectedTransferId])
+  }, [manualCandidates, mode, pending, selectedTransferId])
 
   const handleScan = useCallback(async (rawValue: string) => {
     const parsed = parseQrCode(rawValue)
@@ -370,13 +413,24 @@ export function BranchTransferDialog({
           operationSucceeded = true
         } else if (mode === "receive") {
           receiveRequestIdRef.current ??= makeRequestId()
+          const receivedProductIds = scannedProducts.map((product) => product.id)
+          const receivedQrIdentities = scannedProducts
+            .filter((product): product is ScannedProduct & { qrShopSeqId: number } => product.qrShopSeqId !== null)
+            .map((product) => ({ shopSeqId: product.qrShopSeqId, sku: product.sku }))
           await receiveBranchTransferItems(
             selectedTransferId,
-            scannedProducts.map((product) => product.id),
+            receivedProductIds,
             receiveRequestIdRef.current,
             reason.trim(),
           )
+          await rememberReceivedQrIdentities(activeShopId, receivedQrIdentities)
           receiveRequestIdRef.current = null
+          try {
+            const receivedProducts = await getProductsByIds(receivedProductIds)
+            receivedProducts.forEach((product) => onProductSaved?.(product))
+          } catch (error) {
+            console.warn("[branch-transfer] received products could not refresh local cache:", error)
+          }
           setScannedProducts([])
           selectedProductIdsRef.current.clear()
           setReason("")
@@ -508,6 +562,7 @@ export function BranchTransferDialog({
                 onRemove={removeScannedProduct}
                 emptyText="Отсканируйте товары, которые нужно отправить."
               />
+              <PendingProductScans scans={pendingProductScans} />
               <Button type="button" className="w-full" disabled={!canSubmit} onClick={handleSubmit}>
                 {pending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
                 Подтвердить отправку · {scannedProducts.length}
@@ -560,6 +615,7 @@ export function BranchTransferDialog({
                       ? "Отсканируйте фактически полученные товары."
                       : "Отсканируйте товары, физически возвращённые отправителю."}
                   />
+                  <PendingProductScans scans={pendingProductScans} />
                   {mode === "receive" && partialReceipt && (
                     <label className="block space-y-1.5 text-sm">
                       <span className="font-medium">Причина расхождения</span>
@@ -710,6 +766,27 @@ function ManualProductSearch({
         </ul>
       ) : null}
     </section>
+  )
+}
+
+function PendingProductScans({ scans }: { scans: PendingProductScan[] }) {
+  if (scans.length === 0) return null
+  return (
+    <ul className="space-y-1 rounded-xl border border-primary/20 bg-primary/5 p-3" role="status" aria-live="polite">
+      {scans.map((scan) => (
+        <li key={scan.key} className="flex min-w-0 items-start gap-2 text-sm">
+          <LoaderCircle className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
+          <span className="min-w-0">
+            Проверяю {scan.sku} на сервере…
+            {scan.candidates.length > 0 && (
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Похожие товары: {scan.candidates.map((candidate) => `${candidate.name} (${candidate.sku})`).join(" · ")}
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

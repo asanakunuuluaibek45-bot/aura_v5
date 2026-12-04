@@ -9,6 +9,7 @@ export type RevisionScanTransaction = {
 
 export type RevisionLabelOutcome =
   | { kind: "accepted"; result: RevisionScanResult }
+  | { kind: "unmatched"; result: Extract<RevisionScanResult, { status: "not_found" | "ambiguous" }> }
   | {
       kind: "rejected"
       result: RevisionScanResult
@@ -41,12 +42,17 @@ export function createRevisionScanTracker() {
 /** Local lookup/mark happens synchronously, before the first server await. */
 export async function processRevisionLabel(
   label: { sku: string; shopSeqId: number | null },
-  begin: (sku: string) => RevisionScanTransaction,
-  validateShop: (shopSeqId: number) => Promise<QrShopCheck>,
+  begin: (sku: string, shopSeqId: number | null) => RevisionScanTransaction,
+  validateShop: (shopSeqId: number, sku: string) => Promise<QrShopCheck>,
   onLocal?: (result: RevisionScanResult, pending: boolean) => void,
 ): Promise<RevisionLabelOutcome> {
-  const transaction = begin(label.sku)
-  onLocal?.(transaction.result, label.shopSeqId !== null)
+  const transaction = begin(label.sku, label.shopSeqId)
+  const isUnmatched = transaction.result.status === "not_found" || transaction.result.status === "ambiguous"
+  onLocal?.(transaction.result, !isUnmatched && label.shopSeqId !== null)
+
+  if (transaction.result.status === "not_found" || transaction.result.status === "ambiguous") {
+    return { kind: "unmatched", result: transaction.result }
+  }
 
   if (label.shopSeqId === null) {
     transaction.confirm()
@@ -55,7 +61,7 @@ export async function processRevisionLabel(
 
   let check: QrShopCheck
   try {
-    check = await validateShop(label.shopSeqId)
+    check = await validateShop(label.shopSeqId, label.sku)
   } catch {
     return {
       kind: "rejected",

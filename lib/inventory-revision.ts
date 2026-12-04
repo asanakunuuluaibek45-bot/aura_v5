@@ -13,6 +13,7 @@ export type RevisionGroup = {
 export type RevisionScanResult =
   | { status: "checked"; product: Product; checkedIds: string[] }
   | { status: "already_checked"; product: Product }
+  | { status: "ambiguous"; candidates: Product[] }
   | { status: "not_found" }
 
 export type RevisionSession = {
@@ -67,14 +68,20 @@ export function recordRevisionScan(
   products: Product[],
   checkedIds: readonly string[],
   rawSku: string,
+  qrShopSeqId: number | null = null,
 ): RevisionScanResult {
   const sku = rawSku.trim().toLocaleUpperCase("ru-RU")
   if (!sku) return { status: "not_found" }
 
-  const product = getRevisionProducts(products).find(
+  const matchingProducts = getRevisionProducts(products).filter(
     (item) => item.sku?.trim().toLocaleUpperCase("ru-RU") === sku,
   )
-  if (!product) return { status: "not_found" }
+  const identityMatches = qrShopSeqId === null
+    ? matchingProducts
+    : matchingProducts.filter((item) => item.shop_seq_id === qrShopSeqId)
+  if (identityMatches.length === 0) return { status: "not_found" }
+  if (identityMatches.length > 1) return { status: "ambiguous", candidates: identityMatches }
+  const product = identityMatches[0]
   if (checkedIds.includes(product.id)) return { status: "already_checked", product }
 
   return { status: "checked", product, checkedIds: [...checkedIds, product.id] }

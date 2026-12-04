@@ -10,6 +10,7 @@ import type { Product } from "@/lib/types"
 const PRODUCT_COLUMNS = [
   "id",
   "shop_id",
+  "current_location_shop_id",
   "created_by",
   "name",
   "category",
@@ -41,6 +42,7 @@ const PRODUCT_COLUMNS = [
 ].join(", ")
 
 const requireProfile = requireApprovedContext
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 async function requireProductBranch() {
   const context = await requireProfile()
@@ -118,6 +120,25 @@ export async function getProducts(): Promise<Product[]> {
   // pull into IndexedDB, so POS/offline search still receives the whole catalog.
   const page = await getProductsPage({ limit: 50, offset: 0 })
   return page.items
+}
+
+/** Fetches exact products after branch receipt, scoped to their new physical location. */
+export async function getProductsByIds(rawIds: string[]): Promise<Product[]> {
+  const ids = Array.isArray(rawIds)
+    ? [...new Set(rawIds.filter((id): id is string => typeof id === "string" && UUID_PATTERN.test(id)))].slice(0, 100)
+    : []
+  if (ids.length === 0) return []
+  const { supabase, profile, shopId: resolvedShopId } = await requireProfile()
+  const shopId = await requireShopId(supabase, profile, resolvedShopId)
+  const { data, error } = await supabase
+    .from("products")
+    .select(PRODUCT_COLUMNS)
+    .in("id", ids)
+    .eq("current_location_shop_id", shopId)
+    .is("deleted_at", null)
+    .neq("status", "sold")
+  if (error) throw new Error(`Не удалось обновить принятые товары: ${error.message}`)
+  return withShopSeqId(supabase, (data as unknown as Product[]) ?? [])
 }
 
 export type ProductPage = {
