@@ -180,6 +180,8 @@ export function KassaSearch({
 
   const handleToggle = onToggleCart || addToCart
   const visibleResults = filterProductsByQrIdentity(results, scannedQrIdentity)
+  const hasSelectedResults = visibleResults.some((product) => qtyInCart(product.id) > 0)
+  const shouldShowResults = isSearching || hasSelectedResults
   const handleQueryChange = (value: string) => {
     setScannedQrIdentity(null)
     setQuery(value)
@@ -208,15 +210,15 @@ export function KassaSearch({
 
       {/* Основной список результатов */}
       <div className="relative w-full">
-        {query.trim().length === 0 && (
+        {query.trim().length === 0 && !hasSelectedResults && (
           <div className="rounded-xl border border-dashed border-border/60 py-8 text-center bg-card/30">
             <PackageSearch className="mx-auto h-7 w-7 text-muted-foreground/40 mb-1.5" />
             <p className="text-xs text-muted-foreground">Введите артикул или название товара</p>
           </div>
         )}
 
-        {isSearching && (
-          !isSearchReady(debounced, minQuery) ? null : visibleResults.length === 0 ? (
+        {shouldShowResults && (
+          !isSearchReady(debounced, minQuery) && !hasSelectedResults ? null : visibleResults.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border/80 py-8 text-center bg-card/30">
               <p className="text-xs font-medium text-muted-foreground">Ничего не найдено</p>
             </div>
@@ -240,7 +242,7 @@ export function KassaSearch({
               {visible < visibleResults.length && (
                 <Button
                   variant="ghost"
-                  onClick={() => setVisible((v) => Math.min(v + pageSize, results.length))}
+                  onClick={() => setVisible((v) => Math.min(v + pageSize, visibleResults.length))}
                   className="w-full text-xs text-muted-foreground mt-1"
                 >
                   Показать ещё
