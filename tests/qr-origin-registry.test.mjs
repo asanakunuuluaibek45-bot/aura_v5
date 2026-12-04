@@ -14,6 +14,8 @@ const product = (overrides = {}) => ({
   shop_id: "source-shop",
   current_location_shop_id: "destination-shop",
   shop_seq_id: 12,
+  qr_origin_shop_seq_id: 12,
+  qr_accepted_at_shop_id: "destination-shop",
   sku: "RY00042",
   status: "in_stock",
   deleted_at: null,
@@ -63,7 +65,7 @@ test("cache can validate one received SKU without virtual origin metadata", () =
   const registry = { "12": ["RY00042"] }
   assert.equal(canAcceptReceivedQrFromCache(
     registry,
-    [product({ shop_seq_id: null })],
+    [product({ shop_seq_id: null, qr_origin_shop_seq_id: null })],
     "destination-shop",
     12,
     "RY00042",
@@ -75,8 +77,8 @@ test("cache refuses ambiguous received SKUs without origin metadata", () => {
   assert.equal(canAcceptReceivedQrFromCache(
     registry,
     [
-      product({ id: "first", shop_seq_id: null }),
-      product({ id: "second", shop_seq_id: null }),
+      product({ id: "first", shop_seq_id: null, qr_origin_shop_seq_id: null }),
+      product({ id: "second", shop_seq_id: null, qr_origin_shop_seq_id: null }),
     ],
     "destination-shop",
     12,
@@ -92,9 +94,21 @@ test("an exact active local QR product is accepted without a transfer receipt", 
     12,
     "RY00042",
   ), true)
+  assert.equal(hasExactCurrentShopQrProduct(
+    [product({ shop_seq_id: null, qr_origin_shop_seq_id: null })],
+    "destination-shop",
+    12,
+    "RY00042",
+  ), false)
+  assert.equal(hasExactCurrentShopQrProduct(
+    [product({ qr_accepted_at_shop_id: "another-shop" })],
+    "destination-shop",
+    12,
+    "RY00042",
+  ), false)
   assert.equal(hasExactCurrentShopQrProduct([product()], "destination-shop", 18, "RY00042"), false)
   assert.equal(hasExactCurrentShopQrProduct(
-    [product({ shop_id: "destination-shop", shop_seq_id: null })],
+    [product({ shop_id: "destination-shop", shop_seq_id: null, qr_origin_shop_seq_id: null })],
     "destination-shop",
     12,
     "RY00042",
@@ -127,6 +141,8 @@ test("malformed local registry entries are discarded", () => {
 
 test("QR validation checks local stock first and online checks run beside local lookup", () => {
   const source = readFileSync(new URL("../lib/qr-origin-registry.ts", import.meta.url), "utf8")
+  const coreSource = readFileSync(new URL("../lib/qr-origin-registry-core.ts", import.meta.url), "utf8")
+  const productAction = readFileSync(new URL("../app/actions/products.ts", import.meta.url), "utf8")
   const localDatabase = readFileSync(new URL("../lib/local-db/db.ts", import.meta.url), "utf8")
   assert.match(localDatabase, /const DB_VERSION = 6/)
   assert.match(localDatabase, /indexNames\.contains\('sku'\)[\s\S]*?createIndex\('sku', 'sku'\)/)
@@ -140,4 +156,10 @@ test("QR validation checks local stock first and online checks run beside local 
   assert.match(source, /ownSettings\.seq_id !== shopSeqId[\s\S]*?reason: "foreign_shop"[\s\S]*?scannedSeqId: shopSeqId[\s\S]*?ownSeqId/)
   assert.match(source, /serverCheck\?\.reason === "foreign_shop" \|\| serverCheck\?\.reason === "unauthorized"/)
   assert.match(source, /if \(cachedMatch\) return \{ ok: true, shopSeqId, shopName: null \}/)
+  assert.match(productAction, /"qr_origin_shop_seq_id"[\s\S]*?"qr_accepted_at_shop_id"/)
+  assert.match(productAction, /shop_seq_id: p\.qr_origin_shop_seq_id \?\? seqByShop\.get\(p\.shop_id\)/)
+  assert.match(
+    coreSource,
+    /qr_origin_shop_seq_id \?\? product\.shop_seq_id[\s\S]*?product\.qr_accepted_at_shop_id === shopId/,
+  )
 })

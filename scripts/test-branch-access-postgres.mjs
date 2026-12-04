@@ -140,6 +140,7 @@ try {
   `)
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/031_fiscal_receipt_default.sql", root))])
   await psql(["-f", fileURLToPath(new URL("supabase/migrations/032_fast_branch_qr_scan.sql", root))])
+  await psql(["-f", fileURLToPath(new URL("supabase/migrations/033_persist_received_qr_identity.sql", root))])
   const qrIndexes = await psql([], `
     SELECT indexname
     FROM pg_indexes
@@ -468,6 +469,13 @@ try {
     WHERE t.id = '${transferId}';
   `)
   assert.equal(receivedState, "received:received:true:true:2")
+  const persistedQrIdentity = await psql([], `
+    SELECT qr_origin_shop_seq_id::text || ':' ||
+           (qr_accepted_at_shop_id = '${branch2}'::uuid)::text
+    FROM public.products
+    WHERE id = '${productA}';
+  `)
+  assert.equal(persistedQrIdentity, "1:true", "receipt persists original QR ID and accepted branch on the product")
   const acceptedTransferredQr = await scopedSql(
     sellerA,
     `SELECT public.is_received_branch_product_qr('AA1000', 1);`,

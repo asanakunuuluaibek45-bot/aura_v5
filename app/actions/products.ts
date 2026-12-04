@@ -11,6 +11,8 @@ const PRODUCT_COLUMNS = [
   "id",
   "shop_id",
   "current_location_shop_id",
+  "qr_origin_shop_seq_id",
+  "qr_accepted_at_shop_id",
   "created_by",
   "name",
   "category",
@@ -91,7 +93,10 @@ async function withShopSeqId(
     (shops ?? []).map((s: { shop_id: string; seq_id: number | null }) => [s.shop_id, s.seq_id]),
   )
 
-  return rows.map((p) => ({ ...p, shop_seq_id: seqByShop.get(p.shop_id) ?? null }))
+  return rows.map((p) => ({
+    ...p,
+    shop_seq_id: p.qr_origin_shop_seq_id ?? seqByShop.get(p.shop_id) ?? null,
+  }))
 }
 
 /** Запрашивает короткий номер активного магазина для локально сохранённой этикетки. */

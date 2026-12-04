@@ -34,6 +34,10 @@ store/branch record; no second store or product catalog is introduced.
   the existing QR label. Do not rewrite it during a branch transfer.
 - `products.current_location_shop_id` is the server-checked physical stock
   location. It starts equal to `shop_id` for all existing products.
+- `products.qr_origin_shop_seq_id` stores the immutable numeric branch ID from
+  the original QR, and `products.qr_accepted_at_shop_id` records the branch
+  that accepted the latest transfer. Both fields travel with the product row
+  so each device can validate a received QR locally after syncing.
 - Generic product updates cannot change either identity field. Only the
   transactional branch-transfer RPC may change `current_location_shop_id`.
 - A product in transit retains its source `current_location_shop_id` until

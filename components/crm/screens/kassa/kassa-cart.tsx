@@ -756,7 +756,7 @@ export function KassaCart({
           <Button 
             className="w-full text-xs font-bold shadow-md h-10 transition-transform active:scale-[0.99]" 
             size="default" 
-            disabled={cart.length === 0 || submitting || qrValidationPending} 
+            disabled={cart.length === 0 || submitting || qrValidationPending}
             onClick={submit}
           >
             {submitting ? "Продаём..." : qrValidationPending ? "Проверяем QR…" : `Продать · ${formatSom(total)}`}
