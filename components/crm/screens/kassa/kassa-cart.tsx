@@ -300,17 +300,15 @@ export function KassaCart({
                 >
                   <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs">
                         {isScrap && <Recycle className="mr-1 inline h-3 w-3 text-primary" />}
-                        <span className="line-clamp-1 min-w-0 flex-1">{i.name}</span>
+                        <span className="min-w-0 flex-1 truncate font-semibold">{i.name}</span>
                         {itemMeta && (
                           <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
                             {itemMeta}
                           </span>
                         )}
-                      </div>
-                      <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
-                        <div className="min-w-0 font-mono text-[11px] text-muted-foreground">
+                        <div className="flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground">
                           {discountVal > 0 ? (
                             <>
                               <span className="mr-1 text-[10px] line-through opacity-60">{formatSom(i.price)}</span>
@@ -323,22 +321,6 @@ export function KassaCart({
                             {isScrap ? `· ${formatWeight(i.weight)} лома` : "· 1 ед."}
                           </span>
                         </div>
-                        {(isScrap || i.weight > 0) && (
-                          <div className="flex shrink-0 items-center gap-1">
-                            <Input
-                              type="number"
-                              min={0}
-                              step={1}
-                              inputMode="numeric"
-                              aria-label={`Цена изделия ${i.name}`}
-                              value={totalPriceInputs[i.lineId] ?? String(i.price)}
-                              onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
-                              onBlur={() => clearTotalPriceInput(i.lineId)}
-                              className="h-9 w-28 bg-background px-2 text-center font-mono text-sm font-semibold text-primary"
-                            />
-                            <span className="shrink-0 text-[10px] font-medium text-muted-foreground">с</span>
-                          </div>
-                        )}
                       </div>
                       {isAdmin && (
                         <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold">
@@ -387,9 +369,25 @@ export function KassaCart({
                   </div>
 
                   {(isScrap || i.weight > 0) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/30 bg-muted/30 p-1.5 text-[10px]">
-                      <span className="font-medium text-muted-foreground">По граммам:</span>
-                      <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
+                    <div className="flex flex-col gap-1.5 rounded-lg border border-border/30 bg-muted/30 p-1.5 text-[10px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-muted-foreground">По граммам:</span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Input
+                            type="number"
+                            min={0}
+                            step={1}
+                            inputMode="numeric"
+                            aria-label={`Цена изделия ${i.name}`}
+                            value={totalPriceInputs[i.lineId] ?? String(i.price)}
+                            onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
+                            onBlur={() => clearTotalPriceInput(i.lineId)}
+                            className="h-9 w-28 bg-background px-2 text-center font-mono text-sm font-semibold text-primary"
+                          />
+                          <span className="shrink-0 text-[10px] font-medium text-muted-foreground">с</span>
+                        </div>
+                      </div>
+                      <div className="flex w-full flex-wrap items-center justify-end gap-2">
                         <div className="flex items-center gap-1">
                           <Input
                             type="number"
