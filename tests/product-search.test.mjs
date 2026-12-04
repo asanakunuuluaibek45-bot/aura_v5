@@ -15,6 +15,27 @@ test("a scanned QR selects the matching SKU from its original branch", () => {
   )
 })
 
+test("a scanned QR can find one unique product when cached origin metadata is missing", () => {
+  const syncedProducts = [
+    { id: "received", sku: "RY00042", shop_seq_id: null },
+    { id: "other", sku: "RY00043", shop_seq_id: null },
+  ]
+
+  assert.deepEqual(
+    filterProductsByQrIdentity(syncedProducts, { sku: "ry00042", shopSeqId: 12 }).map((product) => product.id),
+    ["received"],
+  )
+})
+
+test("a scanned QR does not guess when duplicate SKUs lack origin metadata", () => {
+  const syncedProducts = [
+    { id: "first", sku: "RY00042", shop_seq_id: null },
+    { id: "second", sku: "RY00042", shop_seq_id: null },
+  ]
+
+  assert.deepEqual(filterProductsByQrIdentity(syncedProducts, { sku: "RY00042", shopSeqId: 12 }), [])
+})
+
 test("manual searches keep branch-local duplicate SKUs visible for selection", () => {
   assert.deepEqual(
     filterProductsByQrIdentity(products.filter((product) => product.sku === "AU00042"), null)
