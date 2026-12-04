@@ -21,9 +21,9 @@ test("receipt migration updates legacy ask defaults and preserves explicit choic
   assert.match(schema, /\\ir migrations\/031_fiscal_receipt_default\.sql/)
 })
 
-test("checkout extras collapse and clear stays in the cart header", () => {
-  assert.match(cart, /Дополнительно/)
+test("checkout discounts collapse and reset stays in the cart header", () => {
+  assert.match(cart, /Скидки и комментарий/)
   assert.match(cart, /aria-expanded=\{isAdditionalOpen\}/)
-  assert.match(cart, /<RefreshCw className="h-3 w-3" \/>[\s\S]*?Очистить/)
+  assert.match(cart, /<RefreshCw className="h-3 w-3" \/>[\s\S]*?Сбросить/)
   assert.doesNotMatch(cart, /isMobile && \(\s*<div className="flex items-end justify-end">/)
 })
