@@ -47,25 +47,26 @@ function ProductRow({
   const sellerPerGram = p.price_per_gram_purchase_visible ?? (p.weight > 0 && p.purchase_price_visible != null ? p.purchase_price_visible / p.weight : null)
   const purchasePerGram = p.price_per_gram_purchase ?? (p.weight > 0 ? p.purchase_price / p.weight : null)
   const isInCart = inCart > 0
+  const scanBlocksAction = isScanPending && !isInCart
 
   return (
     <div
       role="button"
-      tabIndex={isScanPending ? -1 : 0}
+      tabIndex={scanBlocksAction ? -1 : 0}
       aria-pressed={isInCart}
-      aria-disabled={isScanPending}
+      aria-disabled={scanBlocksAction}
       aria-label={isInCart ? `Убрать ${p.name} из чека` : `Добавить ${p.name} в чек`}
-      title={isScanPending ? "Проверяем QR-код…" : isInCart ? "В чеке · нажмите, чтобы убрать" : "Нажмите, чтобы добавить в чек"}
-      onClick={isScanPending ? undefined : () => onToggleCart(p)}
+      title={scanBlocksAction ? "Проверяем QR-код…" : isInCart ? "В чеке · нажмите, чтобы убрать" : "Нажмите, чтобы добавить в чек"}
+      onClick={scanBlocksAction ? undefined : () => onToggleCart(p)}
       onKeyDown={(event) => {
-        if (!isScanPending && (event.key === "Enter" || event.key === " ")) {
+        if (!scanBlocksAction && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault()
           onToggleCart(p)
         }
       }}
       className={cn(
         "group flex min-w-0 select-none flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-sm transition-all sm:p-3.5",
-        isScanPending
+        scanBlocksAction
           ? "cursor-wait opacity-70"
           : "cursor-pointer hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.995]",
         isInCart
@@ -237,8 +238,8 @@ export function KassaSearch({
         {scanPending && (
           <p className="mb-2 text-center text-xs text-muted-foreground" role="status" aria-live="polite">
             {scanStatus === "failed"
-              ? "QR не подтверждён: товар пока нельзя добавить. Отсканируйте ещё раз."
-              : "Показываем товар, проверяем QR-код…"}
+              ? "Не удалось проверить ID магазина. Пересканируйте QR."
+              : "Товар найден по артикулу, проверяем ID магазина…"}
           </p>
         )}
         {query.trim().length === 0 && !hasSelectedResults && (

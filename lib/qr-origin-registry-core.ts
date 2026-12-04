@@ -79,6 +79,23 @@ export function hasCurrentShopQrProduct(
     (matchingStock.length === 1 && matchingStock[0].shop_seq_id == null)
 }
 
+/** Exact QR identity already exists in active, in-stock local inventory. */
+export function hasExactCurrentShopQrProduct(
+  products: LocalQrProduct[],
+  shopId: string,
+  shopSeqId: number,
+  skuValue: string,
+): boolean {
+  const sku = normalizeSku(skuValue)
+  return products.some((product) =>
+    !product.deleted_at &&
+    (product.current_location_shop_id ?? product.shop_id) === shopId &&
+    normalizeSku(product.sku) === sku &&
+    (product.status === "in_stock" || product.status === "reserved") &&
+    product.shop_seq_id === shopSeqId,
+  )
+}
+
 export function canAcceptReceivedQrFromCache(
   registry: unknown,
   products: LocalQrProduct[],

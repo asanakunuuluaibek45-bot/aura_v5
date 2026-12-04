@@ -86,7 +86,7 @@ export function ProductSearch({
               { duration: 6000 },
             )
           } else if (!check.ok && check.reason === "verification_failed") {
-            toast.error("Не удалось проверить QR-код после перемещения. Повторите сканирование.")
+            toast.error("Не удалось проверить ID магазина. Проверьте подключение и повторите сканирование.")
             onScan?.(parsed.sku, parsed.shopSeqId, "failed")
             return
           } else if (!check.ok && check.reason === "unauthorized") {

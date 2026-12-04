@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import {
   canAcceptReceivedQrFromCache,
+  hasExactCurrentShopQrProduct,
   hasReceivedQrIdentity,
   mergeReceivedQrIdentities,
   normalizeReceivedQrRegistry,
@@ -83,6 +84,18 @@ test("cache refuses ambiguous received SKUs without origin metadata", () => {
   ), false)
 })
 
+test("an exact active local QR product is accepted without a transfer receipt", () => {
+  assert.equal(hasExactCurrentShopQrProduct([product()], "destination-shop", 12, "ry00042"), true)
+  assert.equal(hasExactCurrentShopQrProduct([product()], "destination-shop", 18, "RY00042"), false)
+  assert.equal(hasExactCurrentShopQrProduct(
+    [product({ status: "sold" })],
+    "destination-shop",
+    12,
+    "RY00042",
+  ), false)
+  assert.equal(hasExactCurrentShopQrProduct([product()], "another-shop", 12, "RY00042"), false)
+})
+
 test("malformed local registry entries are discarded", () => {
   assert.deepEqual(normalizeReceivedQrRegistry({
     "12": ["RY00042", "bad/sku"],
@@ -91,15 +104,19 @@ test("malformed local registry entries are discarded", () => {
   }), { "12": ["RY00042"] })
 })
 
-test("online QR scans check the exact receipt cache and server in parallel", () => {
+test("QR validation checks local stock first and online checks run beside local lookup", () => {
   const source = readFileSync(new URL("../lib/qr-origin-registry.ts", import.meta.url), "utf8")
   const localDatabase = readFileSync(new URL("../lib/local-db/db.ts", import.meta.url), "utf8")
   assert.match(localDatabase, /const DB_VERSION = 6/)
   assert.match(localDatabase, /indexNames\.contains\('sku'\)[\s\S]*?createIndex\('sku', 'sku'\)/)
   assert.match(
     source,
-    /const serverCheckPromise[\s\S]*?checkQrShop\(shopSeqId, sku\)\.catch\(\(\) => null\)[\s\S]*?const cacheCheckPromise[\s\S]*?canUseReceivedQrCache\(shopId, shopSeqId, sku\)[\s\S]*?Promise\.all\(\[serverCheckPromise, cacheCheckPromise\]\)/,
+    /const serverCheckPromise[\s\S]*?checkQrShop\(shopSeqId, sku\)\.catch\(\(\) => null\)[\s\S]*?const localProductsPromise = getLocalProductsBySku\(sku\)[\s\S]*?canUseReceivedQrCache\(shopId, shopSeqId, sku, products\)[\s\S]*?Promise\.all\(\[localProductsPromise, cacheCheckPromise\]\)/,
   )
-  assert.match(source, /serverCheck\.reason === "foreign_shop"[\s\S]*?serverCheck\.reason === "unauthorized"/)
+  assert.match(source, /hasExactCurrentShopQrProduct\(localProducts, shopId, shopSeqId, sku\)[\s\S]*?return \{ ok: true/)
+  assert.match(source, /getSavedUserSession/)
+  assert.match(source, /session\?\.profile\?\.shop_id/)
+  assert.match(source, /ownSettings\.seq_id !== shopSeqId[\s\S]*?reason: "foreign_shop"[\s\S]*?scannedSeqId: shopSeqId[\s\S]*?ownSeqId/)
+  assert.match(source, /serverCheck\?\.reason === "foreign_shop" \|\| serverCheck\?\.reason === "unauthorized"/)
   assert.match(source, /if \(cachedMatch\) return \{ ok: true, shopSeqId, shopName: null \}/)
 })
