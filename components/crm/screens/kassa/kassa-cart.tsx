@@ -279,11 +279,6 @@ export function KassaCart({
               const itemLoss = !isScrap && effectiveUnitPrice < i.cost
               
               const product = productsMap.get(i.product_id!)  
-              const sellerPerGram = product?.price_per_gram_purchase_visible ?? (
-                product && product.weight > 0 && product.purchase_price_visible != null
-                  ? product.purchase_price_visible / product.weight
-                  : null
-              )
               const itemMeta = [
                 purityFromMetal(product?.metal),
                 product?.sku,
@@ -298,7 +293,7 @@ export function KassaCart({
                   key={i.lineId}
                   className="my-2 flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 shadow-sm"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground">
                         {isScrap && <Recycle className="mr-1 inline h-3 w-3 text-primary" />}
@@ -324,23 +319,6 @@ export function KassaCart({
                           )}
                         </div>
                       )}
-                      {product?.purchase_price_visible != null && (
-                        <div className="mt-1">
-                          <div className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm">
-                            <span className="font-sans font-medium text-muted-foreground">
-                              Цена продажи:
-                            </span>
-                            <strong className="font-mono text-foreground">
-                              {formatSom(product.purchase_price_visible)}
-                            </strong>
-                          </div>
-                          {sellerPerGram != null && (
-                            <div className="font-mono text-xs text-muted-foreground">
-                              ({formatSom(sellerPerGram)}/г)
-                            </div>
-                          )}
-                        </div>
-                      )}
                       {isAdmin && itemLoss && (
                         <div className="font-mono text-[10px] font-semibold text-destructive mt-0.5">
                           убыток −{formatSom(i.cost - effectiveUnitPrice)}
@@ -351,25 +329,25 @@ export function KassaCart({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-11 w-11 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      className="h-9 w-9 shrink-0 self-start rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => removeItem(i.lineId)}
                       aria-label={`Удалить ${i.name} из чека`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-5 w-5" />
                     </Button>
                   </div>
 
                   {(isScrap || i.weight > 0) && (
                     <div className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-x-2 gap-y-2 rounded-lg border border-border/30 bg-muted/30 p-1.5 text-[10px]">
                       <span className="font-medium text-muted-foreground">
-                        Расчёт по весу:
+                        Цена продажи:
                       </span>
                       <Input
                         type="number"
                         min={0}
                         step={1}
                         inputMode="numeric"
-                        aria-label={`Цена изделия ${i.name}`}
+                        aria-label={`Цена продажи ${i.name}`}
                         value={totalPriceInputs[i.lineId] ?? String(i.price)}
                         onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
                         onBlur={() => clearTotalPriceInput(i.lineId)}
