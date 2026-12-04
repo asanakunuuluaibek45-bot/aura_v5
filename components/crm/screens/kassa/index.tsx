@@ -277,7 +277,8 @@ export function KassaScreen({
         toast.error("Этот товар уже добавлен в чек")
         return prev
       }
-      if (p.sale_price < p.purchase_price) {
+      const initialSalePrice = p.purchase_price_visible ?? p.sale_price
+      if (initialSalePrice < p.purchase_price) {
         toast.warning(`«${p.name}» продаётся ниже закупочной цены`)
       }
       const line: ExtendedSaleItem = {
@@ -289,10 +290,10 @@ export function KassaScreen({
         kind: "product",
         price_per_gram:
           p.weight > 0
-            ? calculateGramFromTotal(p.weight, p.sale_price)
-            : p.price_per_gram_sale,
+            ? calculateGramFromTotal(p.weight, initialSalePrice)
+            : p.price_per_gram_purchase_visible ?? p.price_per_gram_sale,
         quantity: 1,
-        price: p.sale_price,
+        price: initialSalePrice,
         cost: p.purchase_price,
         discountPercent: 0,
         discountSom: 0,
