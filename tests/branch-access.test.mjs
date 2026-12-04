@@ -220,6 +220,13 @@ test("local POS cache and product sync follow the active physical branch", () =>
   assert.match(sync, /\.eq\('current_location_shop_id', item\.shop_id\)/)
 })
 
+test("offline sale validation follows transferred products at their current location", () => {
+  const saleRecord = read("../lib/local-db/sale-record.ts")
+
+  assert.match(saleRecord, /current\.current_location_shop_id \?\? current\.shop_id/)
+  assert.match(saleRecord, /!== input\.sale\.shop_id/)
+})
+
 test("branch sale rules require persisted receipt and report safe rejection reasons", () => {
   const migration = read("../supabase/migrations/022_branch_aware_products_and_sales.sql")
   const transferMigration = read("../supabase/migrations/023_branch_transfer_partial_receipt_and_cancel.sql")
