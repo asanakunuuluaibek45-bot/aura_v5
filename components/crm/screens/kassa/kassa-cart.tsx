@@ -35,6 +35,7 @@ interface KassaCartProps {
   isCartOpenMobile: boolean
   setIsCartOpenMobile: (open: boolean) => void
   hasLoss: boolean
+  hasPriceBelowMinimum: boolean
   lossAmount: number
   lossItems: ExtendedSaleItem[]
   removeItem: (lineId: string) => void
@@ -98,6 +99,7 @@ export function KassaCart({
   isCartOpenMobile,
   setIsCartOpenMobile,
   hasLoss,
+  hasPriceBelowMinimum,
   lossAmount,
   lossItems,
   removeItem,
@@ -279,6 +281,8 @@ export function KassaCart({
               const discountVal = i.discountSom ?? ((i.price * (i.discountPercent || 0)) / 100)
               const effectiveUnitPrice = Math.max(0, i.price - discountVal)
               const itemLoss = !isScrap && effectiveUnitPrice < i.cost
+              const minimumPrice = !isAdmin && !isScrap ? Number(i.min_price ?? 0) : 0
+              const priceBelowMinimum = !isAdmin && !isScrap && effectiveUnitPrice < minimumPrice
               
               const product = productsMap.get(i.product_id!)  
               const itemMeta = [
@@ -326,6 +330,15 @@ export function KassaCart({
                           убыток −{formatSom(i.cost - effectiveUnitPrice)}
                         </div>
                       )}
+                      {!isAdmin && !isScrap && (
+                        <div className={cn(
+                          "mt-1 text-xs font-medium",
+                          priceBelowMinimum ? "text-destructive" : "text-muted-foreground",
+                        )}>
+                          Минимальная цена: {formatSom(minimumPrice)}
+                          {priceBelowMinimum && " · цена ниже минимума"}
+                        </div>
+                      )}
                     </div>
                     
                     <Button
@@ -346,7 +359,7 @@ export function KassaCart({
                       </span>
                       <Input
                         type="number"
-                        min={0}
+                        min={minimumPrice}
                         step={1}
                         inputMode="numeric"
                         aria-label={`Цена продажи ${i.name}`}
@@ -359,7 +372,7 @@ export function KassaCart({
                       <div className="flex min-w-0 items-center gap-1">
                         <Input
                           type="number"
-                          min={0}
+                          min={i.weight > 0 ? minimumPrice / i.weight : 0}
                           step="0.01"
                           inputMode="decimal"
                           placeholder="0"
@@ -537,7 +550,10 @@ export function KassaCart({
             <div className="space-y-2">
               <Label className="text-[10px] font-medium text-muted-foreground">Скидка</Label>
               {cart.map((item) => (
-                <div key={item.lineId} className="space-y-2 rounded-lg border border-border/50 bg-background/80 p-2">
+              <div key={item.lineId} className="space-y-2 rounded-lg border border-border/50 bg-background/80 p-2">
+                  {hasPriceBelowMinimum && !isAdmin && item.kind !== "scrap" && (
+                    <span className="sr-only">Проверьте минимальную цену для этой позиции</span>
+                  )}
                   <span className="block truncate text-xs font-medium">{item.name}</span>
                   <div className="grid grid-cols-2 gap-2">
                     <label className="grid gap-1 text-[10px] text-muted-foreground">
@@ -545,7 +561,7 @@ export function KassaCart({
                       <Input
                         type="number"
                         min={0}
-                        max={item.price}
+                          max={isAdmin || item.kind === "scrap" ? item.price : Math.max(0, item.price - Number(item.min_price ?? 0))}
                         aria-label={`Скидка для ${item.name}, сом`}
                         value={item.discountSom || ""}
                         onChange={(event) => {
@@ -560,7 +576,9 @@ export function KassaCart({
                       <Input
                         type="number"
                         min={0}
-                        max={100}
+                          max={isAdmin || item.kind === "scrap" || item.price <= 0
+                            ? 100
+                            : Math.max(0, ((item.price - Number(item.min_price ?? 0)) / item.price) * 100)}
                         step="0.1"
                         aria-label={`Скидка для ${item.name}, процентов`}
                         value={item.discountPercent ? Math.round(item.discountPercent * 100) / 100 : ""}
@@ -751,12 +769,20 @@ export function KassaCart({
                 Товар можно добавить в чек, но продажа станет доступна после проверки QR-кода.
               </div>
             )}
+            {hasPriceBelowMinimum && !isAdmin && (
+              <div
+                className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] font-medium text-destructive"
+                role="alert"
+              >
+                Цена одной или нескольких позиций ниже минимальной. Касса не позволит оформить чек.
+              </div>
+            )}
           </div>
 
           <Button 
             className="w-full text-xs font-bold shadow-md h-10 transition-transform active:scale-[0.99]" 
             size="default" 
-            disabled={cart.length === 0 || submitting || qrValidationPending}
+            disabled={cart.length === 0 || submitting || qrValidationPending || hasPriceBelowMinimum}
             onClick={submit}
           >
             {submitting ? "Продаём..." : qrValidationPending ? "Проверяем QR…" : `Продать · ${formatSom(total)}`}

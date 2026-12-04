@@ -284,6 +284,8 @@ test("local-first POS checkout does not refresh the server route, while server c
     const context = vm.createContext({
       checkoutBusy: { current: false }, checkoutAttempt: { current: null },
       qrValidationPending: false,
+      hasPriceBelowMinimum: false,
+      minimumPriceForItem: () => null,
       setConfirmLoss() {}, setSubmitting() {},
       cart: [{ id: "product-1", price: 100 }], totalDiscountAmount: 0, bonusNum: 0,
       payment: "cash", customerName: "", customerPhone: "", customerId: null,

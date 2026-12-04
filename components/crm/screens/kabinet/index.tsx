@@ -9,6 +9,7 @@ import {
   removeMember,
   setDefaultBonusRate,
   setDefaultReceiptType,
+  setSellerDiscountBelowVisiblePercent,
   setMemberBonusRate,
   resetBonusPoints,
   setBonusPoints,
@@ -86,6 +87,12 @@ export function KabinetScreen({
   const [defaultRate, setDefaultRate] = useState(String(data.defaultBonusRate))
   const [receiptDefault, setReceiptDefault] = useState<ReceiptTypeSetting>(data.defaultReceiptType)
   useEffect(() => setReceiptDefault(data.defaultReceiptType), [data.defaultReceiptType])
+  const [sellerDiscountBelowVisiblePercent, setSellerDiscountBelowVisiblePercentValue] = useState(
+    String(data.sellerDiscountBelowVisiblePercent),
+  )
+  useEffect(() => {
+    setSellerDiscountBelowVisiblePercentValue(String(data.sellerDiscountBelowVisiblePercent))
+  }, [data.sellerDiscountBelowVisiblePercent])
   const [productUnitUsage, setProductUnitUsage] = useState<{ shopId: string | null; count: number | null }>({
     shopId: null,
     count: null,
@@ -375,6 +382,56 @@ export function KabinetScreen({
                   className="w-full sm:w-fit"
                   disabled={pending || !connected || receiptDefault === data.defaultReceiptType}
                   onClick={() => run(() => setDefaultReceiptType(receiptDefault), "Тип чека по умолчанию сохранён")}
+                >
+                  Сохранить
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {profile.role === "admin" && usageShopId && (
+            <Card className="min-w-0">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Контроль цены продавца</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="seller-discount-below-visible-percent">
+                    На сколько % продавец может продать ниже цены продавца
+                  </Label>
+                  <Input
+                    id="seller-discount-below-visible-percent"
+                    type="number"
+                    required
+                    min={0}
+                    max={100}
+                    step="0.1"
+                    inputMode="decimal"
+                    value={sellerDiscountBelowVisiblePercent}
+                    onChange={(event) => setSellerDiscountBelowVisiblePercentValue(event.target.value)}
+                    className="h-10 max-w-48 font-mono"
+                    disabled={pending || !connected}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Минимум рассчитывается от видимой закупочной цены, а если она не задана — от фактической.
+                  </p>
+                </div>
+                <Button
+                  disabled={
+                    pending ||
+                    !connected ||
+                    sellerDiscountBelowVisiblePercent.trim() === "" ||
+                    Number(sellerDiscountBelowVisiblePercent) === data.sellerDiscountBelowVisiblePercent ||
+                    !Number.isFinite(Number(sellerDiscountBelowVisiblePercent)) ||
+                    Number(sellerDiscountBelowVisiblePercent) < 0 ||
+                    Number(sellerDiscountBelowVisiblePercent) > 100
+                  }
+                  onClick={() =>
+                    run(
+                      () => setSellerDiscountBelowVisiblePercent(Number(sellerDiscountBelowVisiblePercent)),
+                      "Ограничение цены сохранено",
+                    )
+                  }
                 >
                   Сохранить
                 </Button>

@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback } from 'react'
-import type { Customer, Product, Profile, Role, Sale, SaleItem, SaleReturn, MetalRate, CashOperation } from '@/lib/types'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import type { Customer, Product, Profile, Role, Sale, SaleItem, SaleReturn, MetalRate, CashOperation, ShopSettings } from '@/lib/types'
 import { getCashData, type CashData } from '@/app/actions/cash'
 import type { SupplierDebtData } from '@/app/actions/suppliers'
 import {
@@ -90,6 +90,7 @@ export function useLocalCrm(initialData: {
   clients?: Customer[]
   supplierDebts?: SupplierDebtData
   shopFrozen?: boolean
+  sellerDiscountBelowVisiblePercent?: number
 }) {
   const shopId = initialData.shopId || initialData.profile.shop_id || 'default_shop'
   const enabled = initialData.enabled ?? true
@@ -101,6 +102,9 @@ export function useLocalCrm(initialData: {
   )
   const [rates, setRates] = useState<MetalRate[]>(initialData.rates || [])
   const [clients, setClients] = useState<Customer[]>(initialData.clients || [])
+  const [sellerDiscountBelowVisiblePercent, setSellerDiscountBelowVisiblePercent] = useState(
+    initialData.sellerDiscountBelowVisiblePercent ?? 0,
+  )
   const [isReady, setIsReady] = useState(!enabled)
 
   // 1. Initialize Sync Engine and seed initial server data if local DB is empty
@@ -161,9 +165,19 @@ export function useLocalCrm(initialData: {
         if (initialData.rates && initialData.rates.length > 0) {
           await seedMissingLocalRows('metal_rates', ofShop(initialData.rates), shopId)
         }
+        if (Number.isFinite(initialData.sellerDiscountBelowVisiblePercent)) {
+          await seedMissingLocalRows(
+            'shop_settings',
+            [{
+              shop_id: shopId,
+              seller_discount_below_visible_percent: initialData.sellerDiscountBelowVisiblePercent ?? 0,
+            }],
+            shopId,
+          )
+        }
 
         // Read all active records from local DB
-        const [localProducts, localSales, localReturns, localCashOps, localPresets, localClients, localRates] =
+        const [localProducts, localSales, localReturns, localCashOps, localPresets, localClients, localRates, localSettings] =
           await Promise.all([
             readCatalogProducts(shopId),
             getShopRecords<Sale>('sales', shopId),
@@ -172,6 +186,7 @@ export function useLocalCrm(initialData: {
             getShopRecords<any>('cash_reason_presets', shopId),
             getShopRecords<Customer>('customers', shopId),
             getShopRecords<MetalRate>('metal_rates', shopId),
+            getShopRecords<Pick<ShopSettings, 'shop_id' | 'seller_discount_below_visible_percent'>>('shop_settings', shopId),
           ])
 
         if (mounted) {
@@ -185,6 +200,12 @@ export function useLocalCrm(initialData: {
           })
           setClients(localClients)
           setRates(localRates)
+          const localSetting = localSettings.find((row) => row.shop_id === shopId)
+          setSellerDiscountBelowVisiblePercent(
+            Number.isFinite(Number(localSetting?.seller_discount_below_visible_percent))
+              ? Number(localSetting?.seller_discount_below_visible_percent)
+              : initialData.sellerDiscountBelowVisiblePercent ?? 0,
+          )
           setIsReady(true)
         }
 
@@ -232,6 +253,7 @@ export function useLocalCrm(initialData: {
         refreshedPresets,
         refreshedClients,
         refreshedRates,
+        refreshedSettings,
       ] = await Promise.all([
         readCatalogProducts(shopId),
         getShopRecords<Sale>('sales', shopId),
@@ -240,6 +262,7 @@ export function useLocalCrm(initialData: {
         getShopRecords<any>('cash_reason_presets', shopId),
         getShopRecords<Customer>('customers', shopId),
         getShopRecords<MetalRate>('metal_rates', shopId),
+        getShopRecords<Pick<ShopSettings, 'shop_id' | 'seller_discount_below_visible_percent'>>('shop_settings', shopId),
       ])
       if (!mounted) return
       setProducts(refreshedProducts)
@@ -252,6 +275,12 @@ export function useLocalCrm(initialData: {
       }))
       setClients(refreshedClients)
       setRates(refreshedRates)
+      const localSetting = refreshedSettings.find((row) => row.shop_id === shopId)
+      setSellerDiscountBelowVisiblePercent(
+        Number.isFinite(Number(localSetting?.seller_discount_below_visible_percent))
+          ? Number(localSetting?.seller_discount_below_visible_percent)
+          : initialData.sellerDiscountBelowVisiblePercent ?? 0,
+      )
     }
 
     const onSaleSyncStateChanged = () => {
@@ -273,6 +302,28 @@ export function useLocalCrm(initialData: {
       window.removeEventListener('aura:initial_sync_complete', onInitialSyncComplete)
     }
   }, [shopId, enabled])
+
+  const initialSellerDiscountRef = useRef(initialData.sellerDiscountBelowVisiblePercent ?? 0)
+  useEffect(() => {
+    const value = initialData.sellerDiscountBelowVisiblePercent ?? 0
+    if (initialSellerDiscountRef.current === value) return
+    initialSellerDiscountRef.current = value
+    setSellerDiscountBelowVisiblePercent(value)
+    if (!enabled) return
+    void (async () => {
+      const [existing] = await getShopRecords<Pick<ShopSettings, 'shop_id' | 'seller_discount_below_visible_percent'>>(
+        'shop_settings',
+        shopId,
+      )
+      await bulkPut('shop_settings', [{
+        ...existing,
+        shop_id: shopId,
+        seller_discount_below_visible_percent: value,
+      }])
+    })().catch((error) => {
+      console.warn('Could not cache seller price settings:', error)
+    })
+  }, [initialData.sellerDiscountBelowVisiblePercent, shopId, enabled])
 
   useEffect(() => {
     if (enabled) syncEngine.setShopFrozen(shopId, initialData.shopFrozen === true)
@@ -407,11 +458,14 @@ export function useLocalCrm(initialData: {
         throw new Error('Одно изделие нельзя добавить в чек дважды')
       }
 
-      const subtotal = items.reduce((sum, item) => sum + Number(item.price || 0), 0)
-      const bonusUsed = Math.max(0, Math.min(Number(input.bonus_used) || 0, subtotal))
-      // Prices already include line-level discounts from the POS screen.
-      const discount = 0
-      const finalPrice = Math.max(0, subtotal - bonusUsed)
+      const subtotal = items.reduce(
+        (sum, item) => sum + Number(item.original_price ?? item.price ?? 0),
+        0,
+      )
+      const discount = Math.max(0, Math.min(Number(input.discount) || 0, subtotal))
+      const afterDiscount = Math.max(0, subtotal - discount)
+      const bonusUsed = Math.max(0, Math.min(Number(input.bonus_used) || 0, afterDiscount))
+      const finalPrice = Math.max(0, afterDiscount - bonusUsed)
       const costTotal = items.reduce((sum, item) => sum + Number(item.cost || 0), 0)
 
       let cashAmount = 0
@@ -451,6 +505,12 @@ export function useLocalCrm(initialData: {
         bonus_earned: 0,
         bonus_used: bonusUsed,
         items,
+        price_below_min_flag: items.some(
+          (item) =>
+            item.kind !== 'scrap' &&
+            item.min_price != null &&
+            Number(item.price) < Number(item.min_price),
+        ),
         total_price: subtotal,
         final_price: finalPrice,
         created_at: nowIso,
@@ -779,6 +839,7 @@ export function useLocalCrm(initialData: {
     cash,
     rates,
     clients,
+    sellerDiscountBelowVisiblePercent,
     localCheckout,
     localReturn,
     localSaveProduct,
