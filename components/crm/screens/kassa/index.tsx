@@ -19,6 +19,7 @@ import { filterProducts, isSearchReady } from "@/lib/product-search"
 import { getClientOperationAttempt, type ClientOperationAttempt } from "@/lib/client-operation"
 import { initialReceiptType, type ReceiptType, type ReceiptTypeSetting } from "@/lib/receipt-type"
 import type { ProductSearchScanStatus } from "@/components/crm/product-search"
+import { calculateSellerMinimumPrice } from "@/lib/price-floor"
 
 import { KassaSearch } from "./kassa-search"
 import { KassaCart } from "./kassa-cart"
@@ -28,6 +29,7 @@ export interface ExtendedSaleItem extends SaleItem {
   lineId: string
   discountPercent?: number
   discountSom?: number
+  min_price?: number | null
 }
 
 const DEBOUNCE_MS = 350
@@ -107,6 +109,7 @@ export function KassaScreen({
   onlineOnly = false,
   shopId,
   defaultReceiptType = "fiscal",
+  sellerDiscountBelowVisiblePercent = 0,
   cashOperationAttempt,
   onCashOperationAttemptChange,
 }: {
@@ -126,6 +129,7 @@ export function KassaScreen({
   onCashOperationAttemptChange: (attempt: ClientOperationAttempt | null) => void
   /** Настройка администратора: спрашивать тип чека или подставлять по умолчанию. */
   defaultReceiptType?: ReceiptTypeSetting
+  sellerDiscountBelowVisiblePercent?: number
 }) {
   const router = useRouter()
   const [, startTransition] = useTransition()
@@ -167,6 +171,23 @@ export function KassaScreen({
   const isAdmin = viewRole !== "seller"
 
   const rateMap = useMemo(() => buildRateMap(rates), [rates])
+  const minimumPriceForItem = useCallback((item: ExtendedSaleItem): number | null => {
+    if (item.kind === "scrap") return null
+    const product = products.find((row) => row.id === item.product_id)
+    const purchasePriceVisible = product
+      ? product.purchase_price_visible
+      : item.purchase_price_visible
+    const purchasePrice = product?.purchase_price ?? item.cost
+    return calculateSellerMinimumPrice(
+      purchasePriceVisible,
+      purchasePrice,
+      sellerDiscountBelowVisiblePercent,
+    )
+  }, [products, sellerDiscountBelowVisiblePercent])
+  const cartWithCurrentMinimums = useMemo(
+    () => cart.map((item) => ({ ...item, min_price: minimumPriceForItem(item) })),
+    [cart, minimumPriceForItem],
+  )
 
   // Администратор поменял настройку по умолчанию — применяем её к текущему чеку.
   useEffect(() => {
@@ -297,7 +318,14 @@ export function KassaScreen({
       ) {
         pendingQrScan.addedProductIds.add(p.id)
       }
-      const initialSalePrice = p.purchase_price_visible ?? p.sale_price
+      const minimumPrice = calculateSellerMinimumPrice(
+        p.purchase_price_visible,
+        p.purchase_price,
+        sellerDiscountBelowVisiblePercent,
+      )
+      const initialSalePrice = viewRole === "seller"
+        ? Math.max(minimumPrice, p.purchase_price_visible ?? p.sale_price)
+        : p.purchase_price_visible ?? p.sale_price
       if (initialSalePrice < p.purchase_price) {
         toast.warning(`«${p.name}» продаётся ниже закупочной цены`)
       }
@@ -315,6 +343,8 @@ export function KassaScreen({
         quantity: 1,
         price: initialSalePrice,
         cost: p.purchase_price,
+        purchase_price_visible: p.purchase_price_visible,
+        min_price: minimumPrice,
         discountPercent: 0,
         discountSom: 0,
       }
@@ -340,11 +370,16 @@ export function KassaScreen({
 
   /** Пересчёт строки чека по цене за грамм. */
   const changeItemPricePerGram = (lineId: string, value: number) => {
-    const perGram = Math.max(0, toNumber(value))
+    const enteredPerGram = Math.max(0, toNumber(value))
     setCart((prev) =>
       prev.map((i) => {
         if (i.lineId !== lineId) return i
-        const price = calculateTotalFromGram(i.weight, perGram)
+        const minimumPrice = viewRole === "seller" ? minimumPriceForItem(i) ?? 0 : 0
+        const enteredPrice = calculateTotalFromGram(i.weight, enteredPerGram)
+        const price = Math.max(minimumPrice, enteredPrice)
+        const perGram = price > enteredPrice && i.weight > 0
+          ? calculateGramFromTotal(i.weight, price)
+          : enteredPerGram
         const isScrap = i.kind === "scrap"
         return {
           ...i,
@@ -361,10 +396,11 @@ export function KassaScreen({
 
   /** Изменение итоговой цены синхронно пересчитывает цену за грамм. */
   const changeItemPrice = (lineId: string, value: number) => {
-    const price = Math.max(0, round(toNumber(value)))
     setCart((prev) =>
       prev.map((i) => {
         if (i.lineId !== lineId) return i
+        const minimumPrice = viewRole === "seller" ? minimumPriceForItem(i) ?? 0 : 0
+        const price = Math.max(minimumPrice, round(toNumber(value)))
         const pricePerGram = i.weight > 0 ? calculateGramFromTotal(i.weight, price) : i.price_per_gram
         const isScrap = i.kind === "scrap"
         return {
@@ -394,10 +430,14 @@ export function KassaScreen({
   }
 
   const changeItemDiscountPercent = (lineId: string, percentVal: number) => {
-    const validPct = Math.min(100, Math.max(0, percentVal || 0))
     setCart((prev) =>
       prev.map((i) => {
         if (i.lineId !== lineId) return i
+        const minimumPrice = viewRole === "seller" ? minimumPriceForItem(i) ?? 0 : 0
+        const maximumDiscountPercent = i.price > 0
+          ? Math.max(0, ((i.price - minimumPrice) / i.price) * 100)
+          : 0
+        const validPct = Math.min(maximumDiscountPercent, Math.max(0, percentVal || 0))
         const discountInSom = (i.price * validPct) / 100
         return { ...i, discountPercent: validPct, discountSom: Math.round(discountInSom) }
       }),
@@ -408,7 +448,8 @@ export function KassaScreen({
     setCart((prev) =>
       prev.map((i) => {
         if (i.lineId !== lineId) return i
-        const validSom = Math.min(i.price, Math.max(0, somVal || 0))
+        const minimumPrice = viewRole === "seller" ? minimumPriceForItem(i) ?? 0 : 0
+        const validSom = Math.min(Math.max(0, i.price - minimumPrice), Math.max(0, somVal || 0))
         const pct = i.price > 0 ? (validSom / i.price) * 100 : 0
         return { ...i, discountSom: validSom, discountPercent: Number(pct.toFixed(1)) }
       }),
@@ -465,6 +506,12 @@ export function KassaScreen({
   }, 0) + (total < cartCost ? cartCost - total : 0)
   
   const hasLoss = lossAmount > 0
+  const priceBelowMinimumItems = cart.filter((item) => {
+    if (viewRole !== "seller" || item.kind === "scrap") return false
+    const discount = item.discountSom ?? ((item.price * (item.discountPercent || 0)) / 100)
+    return item.price - discount < (minimumPriceForItem(item) ?? 0)
+  })
+  const hasPriceBelowMinimum = priceBelowMinimumItems.length > 0
 
   const handleQrScanStatus = (
     sku: string,
@@ -503,6 +550,10 @@ export function KassaScreen({
   }
 
   const doCheckout = async () => {
+    if (hasPriceBelowMinimum) {
+      toast.error("Цена продажи не может быть ниже минимальной цены")
+      return
+    }
     if (qrValidationPending) {
       toast.error("Дождитесь проверки магазина для отсканированного QR-кода")
       return
@@ -516,7 +567,14 @@ export function KassaScreen({
         items: cart.map((item) => {
           const disc = item.discountSom ?? ((item.price * (item.discountPercent || 0)) / 100)
           const { lineId: _lineId, discountPercent: _dp, discountSom: _ds, ...rest } = item
-          return { ...rest, price: Math.max(0, item.price - disc) }
+          const salePrice = Math.max(0, Math.round(item.price - disc))
+          return {
+            ...rest,
+            original_price: item.price,
+            min_price: minimumPriceForItem(item),
+            line_discount: item.price - salePrice,
+            price: salePrice,
+          }
         }),
         discount: totalDiscountAmount,
         bonus_used: bonusNum,
@@ -561,6 +619,10 @@ export function KassaScreen({
 
   const submit = () => {
     if (cart.length === 0) return
+    if (hasPriceBelowMinimum) {
+      toast.error("Исправьте позиции ниже минимальной цены")
+      return
+    }
     if (qrValidationPending) {
       toast.error("Нельзя завершить продажу, пока проверяется магазин по QR-коду")
       return
@@ -641,11 +703,12 @@ export function KassaScreen({
         </div>
         <div className="order-3 z-10 w-full min-w-0 lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:row-span-3">
           <KassaCart
-            cart={cart}
+            cart={cartWithCurrentMinimums}
             isMobile={isMobile}
             isCartOpenMobile={isCartOpenMobile}
             setIsCartOpenMobile={setIsCartOpenMobile}
             hasLoss={hasLoss}
+            hasPriceBelowMinimum={hasPriceBelowMinimum}
             lossAmount={lossAmount}
             lossItems={lossItems}
             removeItem={removeItem}

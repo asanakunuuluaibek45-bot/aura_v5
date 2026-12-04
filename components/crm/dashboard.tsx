@@ -267,6 +267,7 @@ export function Dashboard({
     businessId: branchContext.businessId,
     enabled: Boolean(localShopId),
     shopFrozen,
+    sellerDiscountBelowVisiblePercent: cabinet.sellerDiscountBelowVisiblePercent,
     products,
     sales,
     returns,
@@ -499,6 +500,11 @@ export function Dashboard({
             clients={currentClients}
             shopId={activeShopId}
             defaultReceiptType={cabinet.defaultReceiptType}
+            sellerDiscountBelowVisiblePercent={
+              localCrm.isReady
+                ? localCrm.sellerDiscountBelowVisiblePercent
+                : cabinet.sellerDiscountBelowVisiblePercent
+            }
             onLocalCheckout={localCrm.localCheckout}
             cashOperationAttempt={cashOperationAttempt}
             onCashOperationAttemptChange={setCashOperationAttempt}

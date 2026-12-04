@@ -22,7 +22,14 @@ type WebMetadata = {
   superAdminShops?: Awaited<ReturnType<typeof getSuperAdminShops>>
 }
 const defaults: WebMetadata = {
-  cabinet: { team: [], requests: [], defaultBonusRate: 2, defaultReceiptType: "ask", shopAddress: "" },
+  cabinet: {
+    team: [],
+    requests: [],
+    defaultBonusRate: 2,
+    defaultReceiptType: "ask",
+    shopAddress: "",
+    sellerDiscountBelowVisiblePercent: 0,
+  },
   publicStorefrontState: { enabled: true, canToggle: false },
 }
 

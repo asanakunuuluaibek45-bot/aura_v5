@@ -33,6 +33,7 @@ export type HistoryRow = {
   cost: number
   /** Убыток позиции (продана ниже себестоимости). */
   loss: number
+  priceBelowMin?: boolean
   syncStatus?: "pending" | "confirmed" | "rejected"
   syncError?: string
 }
@@ -91,6 +92,15 @@ export function SaleUnitCard({
                 title={row.syncError || "Товар был продан на другом устройстве"}
               >
                 Не учтено · конфликт
+              </span>
+            )}
+            {row.priceBelowMin && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300"
+                title="В чеке есть позиция ниже минимальной цены"
+              >
+                <AlertTriangle className="h-3 w-3" />
+                Ниже минимальной цены
               </span>
             )}
             {!isReturned && isLoss && (

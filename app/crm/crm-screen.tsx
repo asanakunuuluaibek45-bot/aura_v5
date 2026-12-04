@@ -68,7 +68,14 @@ export async function CrmScreen({ screen }: { screen: ScreenId }) {
         products={[]}
         sales={[]}
         returns={[]}
-        cabinet={{ team: [], requests: [], defaultBonusRate: 2, defaultReceiptType: "fiscal", shopAddress: "" }}
+        cabinet={{
+          team: [],
+          requests: [],
+          defaultBonusRate: 2,
+          defaultReceiptType: "fiscal",
+          shopAddress: "",
+          sellerDiscountBelowVisiblePercent: 0,
+        }}
         cash={{ operations: [], presets: [] }}
         supplierDebts={{ operations: [], suppliers: [], profiles: [] }}
         rates={[]}
