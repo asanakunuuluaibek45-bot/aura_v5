@@ -5,6 +5,7 @@ import { calculateGramFromTotal, calculateTotalFromGram } from "../lib/price-cal
 
 const cartSource = readFileSync(new URL("../components/crm/screens/kassa/kassa-cart.tsx", import.meta.url), "utf8")
 const checkoutSource = readFileSync(new URL("../components/crm/screens/kassa/index.tsx", import.meta.url), "utf8")
+const searchSource = readFileSync(new URL("../components/crm/screens/kassa/kassa-search.tsx", import.meta.url), "utf8")
 
 test("editing total price updates price per gram and vice versa", () => {
   assert.equal(calculateGramFromTotal(2, 17000), 8500)
@@ -43,4 +44,12 @@ test("cart shows one editable sale price and a highlighted remove button", () =>
   assert.doesNotMatch(cartSource, /product\?\.purchase_price_visible/)
   assert.match(cartSource, /className="h-9 w-9 shrink-0 self-start rounded-lg text-destructive/)
   assert.match(cartSource, /<Trash2 className="h-5 w-5" \/>/)
+})
+
+test("search cards stay visible, toggle from anywhere, and highlight when selected", () => {
+  assert.match(checkoutSource, /cartProductIds\.has\(p\.id\)\s*\|\|\s*\(p\.status === "in_stock" && !p\.is_hidden\)/)
+  assert.match(searchSource, /role="button"[\s\S]*?aria-pressed=\{isInCart\}/)
+  assert.match(searchSource, /onClick=\{\(\) => onToggleCart\(p\)\}/)
+  assert.match(searchSource, /border-primary\/20 bg-primary\/5/)
+  assert.match(searchSource, /flex h-7 shrink-0 items-center rounded-lg border/)
 })
