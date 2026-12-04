@@ -253,11 +253,16 @@ export function KassaScreen({
   const qtyInCart = (id: string) => cart.filter((i) => i.product_id === id).length
 
   const results = useMemo(() => {
-    if (!isSearchReady(debounced, MIN_QUERY)) return []
     const cartProductIds = new Set(cart.map((item) => item.product_id))
-    return filterProducts(products, debounced).filter(
-      (p) => cartProductIds.has(p.id) || (p.status === "in_stock" && !p.is_hidden),
-    )
+    const selectedProducts = products.filter((product) => cartProductIds.has(product.id))
+    const matchingProducts = isSearchReady(debounced, MIN_QUERY)
+      ? filterProducts(products, debounced).filter((product) => product.status === "in_stock" && !product.is_hidden)
+      : []
+
+    return [
+      ...selectedProducts,
+      ...matchingProducts.filter((product) => !cartProductIds.has(product.id)),
+    ]
   }, [products, debounced, cart])
 
   useEffect(() => setVisible(pageSize), [debounced, pageSize])
