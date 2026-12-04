@@ -69,16 +69,17 @@ export function hasCurrentShopQrProduct(
   skuValue: string,
 ): boolean {
   const sku = normalizeSku(skuValue)
-  return products.some((product) =>
+  const matchingStock = products.filter((product) =>
     !product.deleted_at &&
     (product.current_location_shop_id ?? product.shop_id) === shopId &&
-    product.shop_seq_id === shopSeqId &&
     normalizeSku(product.sku) === sku &&
     (product.status === "in_stock" || product.status === "reserved"),
   )
+  return matchingStock.some((product) => product.shop_seq_id === shopSeqId) ||
+    (matchingStock.length === 1 && matchingStock[0].shop_seq_id == null)
 }
 
-export function canAcceptReceivedQrOffline(
+export function canAcceptReceivedQrFromCache(
   registry: unknown,
   products: LocalQrProduct[],
   shopId: string,

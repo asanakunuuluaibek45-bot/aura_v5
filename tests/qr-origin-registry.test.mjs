@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 import {
-  canAcceptReceivedQrOffline,
+  canAcceptReceivedQrFromCache,
   hasReceivedQrIdentity,
   mergeReceivedQrIdentities,
   normalizeReceivedQrRegistry,
@@ -35,22 +36,47 @@ test("received QR registry adds new source branches dynamically without duplicat
   assert.equal(hasReceivedQrIdentity(next, 18, "BR00003"), true)
 })
 
-test("offline receipt validation requires origin, exact SKU, and active local stock", () => {
+test("cached receipt validation requires origin, exact SKU, and active local stock", () => {
   const registry = { "12": ["RY00042"] }
-  assert.equal(canAcceptReceivedQrOffline(registry, [product()], "destination-shop", 12, "ry00042"), true)
-  assert.equal(canAcceptReceivedQrOffline(registry, [product()], "destination-shop", 13, "RY00042"), false)
-  assert.equal(canAcceptReceivedQrOffline(registry, [product()], "destination-shop", 12, "BR00003"), false)
-  assert.equal(canAcceptReceivedQrOffline(registry, [product()], "another-shop", 12, "RY00042"), false)
-  assert.equal(canAcceptReceivedQrOffline(
+  assert.equal(canAcceptReceivedQrFromCache(registry, [product()], "destination-shop", 12, "ry00042"), true)
+  assert.equal(canAcceptReceivedQrFromCache(registry, [product()], "destination-shop", 13, "RY00042"), false)
+  assert.equal(canAcceptReceivedQrFromCache(registry, [product()], "destination-shop", 12, "BR00003"), false)
+  assert.equal(canAcceptReceivedQrFromCache(registry, [product()], "another-shop", 12, "RY00042"), false)
+  assert.equal(canAcceptReceivedQrFromCache(
     registry,
     [product({ status: "sold" })],
     "destination-shop",
     12,
     "RY00042",
   ), false)
-  assert.equal(canAcceptReceivedQrOffline(
+  assert.equal(canAcceptReceivedQrFromCache(
     registry,
     [product({ deleted_at: "2026-12-04T00:00:00Z" })],
+    "destination-shop",
+    12,
+    "RY00042",
+  ), false)
+})
+
+test("cache can validate one received SKU without virtual origin metadata", () => {
+  const registry = { "12": ["RY00042"] }
+  assert.equal(canAcceptReceivedQrFromCache(
+    registry,
+    [product({ shop_seq_id: null })],
+    "destination-shop",
+    12,
+    "RY00042",
+  ), true)
+})
+
+test("cache refuses ambiguous received SKUs without origin metadata", () => {
+  const registry = { "12": ["RY00042"] }
+  assert.equal(canAcceptReceivedQrFromCache(
+    registry,
+    [
+      product({ id: "first", shop_seq_id: null }),
+      product({ id: "second", shop_seq_id: null }),
+    ],
     "destination-shop",
     12,
     "RY00042",
@@ -63,4 +89,15 @@ test("malformed local registry entries are discarded", () => {
     "not-a-shop": ["BR00001"],
     "0": ["XX00001"],
   }), { "12": ["RY00042"] })
+})
+
+test("online QR scans consult the exact receipt cache before the server", () => {
+  const source = readFileSync(new URL("../lib/qr-origin-registry.ts", import.meta.url), "utf8")
+  const localDatabase = readFileSync(new URL("../lib/local-db/db.ts", import.meta.url), "utf8")
+  assert.match(localDatabase, /const DB_VERSION = 6/)
+  assert.match(localDatabase, /indexNames\.contains\('sku'\)[\s\S]*?createIndex\('sku', 'sku'\)/)
+  assert.match(
+    source,
+    /canUseReceivedQrCache\(shopId, shopSeqId, sku\)[\s\S]*?return \{ ok: true, shopSeqId, shopName: null \}[\s\S]*?if \(typeof navigator !== "undefined" && navigator\.onLine\)/,
+  )
 })

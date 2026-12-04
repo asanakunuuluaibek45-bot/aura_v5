@@ -5,7 +5,7 @@ import type { TableName } from './schema'
 import { SHOP_SCOPED_TABLES } from './schema'
 
 const DB_NAME = 'aura_crm_local_v1'
-const DB_VERSION = 5
+const DB_VERSION = 6
 const CURRENT_USER_SESSION_ID = 'current_user'
 
 const ACTIVE_SHOP_KEY = 'active_shop_id'
@@ -124,6 +124,10 @@ export async function getLocalDB(): Promise<IDBPDatabase> {
       if (!db.objectStoreNames.contains('products')) {
         const store = db.createObjectStore('products', { keyPath: 'id' })
         store.createIndex('shop_id', 'shop_id')
+      }
+      const products = transaction.objectStore('products')
+      if (!products.indexNames.contains('sku')) {
+        products.createIndex('sku', 'sku')
       }
 
       // Sales

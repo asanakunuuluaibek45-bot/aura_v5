@@ -3,14 +3,15 @@ import { getActiveLocalShopId, getLocalDB, getMeta, setMeta } from "@/lib/local-
 import { checkLocalRevisionShop } from "@/lib/revision-offline"
 import type { Product } from "@/lib/types"
 import {
-  canAcceptReceivedQrOffline,
+  canAcceptReceivedQrFromCache,
+  hasReceivedQrIdentity,
   mergeReceivedQrIdentities,
   type ReceivedQrIdentity,
   type ReceivedQrRegistry,
 } from "@/lib/qr-origin-registry-core"
 
 export {
-  canAcceptReceivedQrOffline,
+  canAcceptReceivedQrFromCache,
   hasCurrentShopQrProduct,
   hasReceivedQrIdentity,
   mergeReceivedQrIdentities,
@@ -43,27 +44,30 @@ export async function rememberReceivedQrIdentities(
   await setMeta(key, mergeReceivedQrIdentities(current, identities))
 }
 
-async function canUseOfflineReceivedQr(
+async function canUseReceivedQrCache(
   shopId: string,
   shopSeqId: number,
   sku: string,
 ): Promise<boolean> {
   try {
-    const [registry, db] = await Promise.all([
-      getMeta<ReceivedQrRegistry>(registryKey(shopId), {}),
-      getLocalDB(),
-    ])
-    const products = await db.getAll("products") as Product[]
-    return canAcceptReceivedQrOffline(registry, products, shopId, shopSeqId, sku)
+    const registry = await getMeta<ReceivedQrRegistry>(registryKey(shopId), {})
+    if (!hasReceivedQrIdentity(registry, shopSeqId, sku)) return false
+
+    const db = await getLocalDB()
+    const keys = [...new Set([sku, sku.toLocaleLowerCase("ru-RU")])]
+    const products = (await Promise.all(
+      keys.map((key) => db.getAllFromIndex("products", "sku", key) as Promise<Product[]>),
+    )).flat()
+    return canAcceptReceivedQrFromCache(registry, products, shopId, shopSeqId, sku)
   } catch {
     return false
   }
 }
 
 /**
- * Own labels use the local shop number. A foreign label needs a server receipt
- * check online; offline, both its exact origin+SKU pair and local stock row must
- * have been recorded after a successful receipt.
+ * Own labels use the local shop number. A received foreign label uses its
+ * locally recorded receipt and exact in-stock SKU first; a server check covers
+ * devices without that receipt cache.
  */
 export async function validateQrIdentity(
   requestedShopId: string | null,
@@ -89,16 +93,17 @@ export async function validateQrIdentity(
     }
   }
 
+  if (shopId && await canUseReceivedQrCache(shopId, shopSeqId, sku)) {
+    return { ok: true, shopSeqId, shopName: null }
+  }
+
   if (typeof navigator !== "undefined" && navigator.onLine) {
     try {
       return await checkQrShop(shopSeqId, sku)
     } catch {
-      // A recorded receipt may still permit a safe, exact local-stock check.
+      // If the authenticated server check fails, fail closed.
     }
   }
 
-  if (shopId && await canUseOfflineReceivedQr(shopId, shopSeqId, sku)) {
-    return { ok: true, shopSeqId, shopName: null }
-  }
   return { ok: false, reason: "verification_failed" }
 }
