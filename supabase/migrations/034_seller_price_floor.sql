@@ -32,18 +32,24 @@ DECLARE
   );
   v_old text;
   v_new text;
+  v_declare_position integer;
 BEGIN
-  v_old := '  v_price numeric;' || E'\n' || '  v_cost numeric;';
-  v_new := v_old || E'\n'
-    || '  v_original_price numeric;' || E'\n'
-    || '  v_min_price numeric;' || E'\n'
-    || '  v_seller_discount_percent numeric := 0;' || E'\n'
-    || '  v_discount_total numeric := 0;' || E'\n'
-    || '  v_price_below_min_flag boolean := false;';
-  IF position(v_old IN v_definition) = 0 THEN
+  v_old := E'\nBEGIN\n';
+  v_new := E'  v_original_price numeric;\n'
+    || E'  v_min_price numeric;\n'
+    || E'  v_seller_discount_percent numeric := 0;\n'
+    || E'  v_discount_total numeric := 0;\n'
+    || E'  v_price_below_min_flag boolean := false;\n';
+  v_declare_position := position(v_old IN v_definition);
+  IF v_declare_position = 0
+     OR position('v_original_price numeric' IN v_definition) > 0
+     OR position('v_price_below_min_flag boolean' IN v_definition) > 0 THEN
     RAISE EXCEPTION 'commit_offline_sale variable declarations changed; review migration 034';
   END IF;
-  v_definition := replace(v_definition, v_old, v_new);
+  v_definition := overlay(
+    v_definition PLACING v_new
+    FROM v_declare_position + 1 FOR 0
+  );
 
   v_old := E'  -- Rebuild line items using server-side product identity/cost and reject the\n'
     || E'  -- whole receipt if any item is missing or has already been sold.\n'
@@ -138,24 +144,51 @@ BEGIN
   v_old := E'    subtotal, discount, total, cost_total, profit, bonus_earned,\n'
     || E'    bonus_used, items, created_at, client_op_id, credit_balance\n'
     || E'  ) VALUES (';
-  v_new := E'    subtotal, discount, total, cost_total, profit, bonus_earned,\n'
-    || E'    bonus_used, items, created_at, client_op_id, credit_balance,\n'
-    || E'    price_below_min_flag\n'
-    || E'  ) VALUES (';
+  IF position(v_old IN v_definition) > 0 THEN
+    v_new := E'    subtotal, discount, total, cost_total, profit, bonus_earned,\n'
+      || E'    bonus_used, items, created_at, client_op_id, credit_balance,\n'
+      || E'    price_below_min_flag\n'
+      || E'  ) VALUES (';
+    v_definition := replace(v_definition, v_old, v_new);
+
+    v_old := E'    v_subtotal, 0, v_total, v_cost_total, v_total - v_cost_total, v_bonus_earned,\n'
+      || E'    v_bonus_used, v_validated_items, v_created_at, _client_op_id,\n'
+      || E'    CASE WHEN v_payment_method = ''credit'' THEN v_total ELSE 0 END\n'
+      || E'  );';
+    v_new := E'    v_subtotal, v_discount_total, v_total, v_cost_total, v_total - v_cost_total, v_bonus_earned,\n'
+      || E'    v_bonus_used, v_validated_items, v_created_at, _client_op_id,\n'
+      || E'    CASE WHEN v_payment_method = ''credit'' THEN v_total ELSE 0 END,\n'
+      || E'    v_price_below_min_flag\n'
+      || E'  );';
+  ELSE
+    v_old := E'    subtotal, discount, total, cost_total, profit, bonus_earned,\n'
+      || E'    bonus_used, items, created_at, client_op_id\n'
+      || E'  ) VALUES (';
+    v_new := E'    subtotal, discount, total, cost_total, profit, bonus_earned,\n'
+      || E'    bonus_used, items, created_at, client_op_id, price_below_min_flag\n'
+      || E'  ) VALUES (';
+    IF position(v_old IN v_definition) = 0 THEN
+      RAISE EXCEPTION 'commit_offline_sale sales insert columns changed; review migration 034';
+    END IF;
+    v_definition := replace(v_definition, v_old, v_new);
+
+    v_old := E'    v_subtotal, 0, v_total, v_cost_total, v_total - v_cost_total, v_bonus_earned,\n'
+      || E'    v_bonus_used, v_validated_items, v_created_at, _client_op_id\n'
+      || E'  );';
+    v_new := E'    v_subtotal, v_discount_total, v_total, v_cost_total, v_total - v_cost_total, v_bonus_earned,\n'
+      || E'    v_bonus_used, v_validated_items, v_created_at, _client_op_id,\n'
+      || E'    v_price_below_min_flag\n'
+      || E'  );';
+  END IF;
+
   IF position(v_old IN v_definition) = 0 THEN
-    RAISE EXCEPTION 'commit_offline_sale sales insert columns changed; review migration 034';
+    RAISE EXCEPTION 'commit_offline_sale sales insert values changed; review migration 034';
   END IF;
   v_definition := replace(v_definition, v_old, v_new);
 
-  v_old := E'    v_subtotal, 0, v_total, v_cost_total, v_total - v_cost_total, v_bonus_earned,\n'
-    || E'    v_bonus_used, v_validated_items, v_created_at, _client_op_id,\n'
-    || E'    CASE WHEN v_payment_method = ''credit'' THEN v_total ELSE 0 END\n'
-    || E'  );';
-  v_new := E'    v_subtotal, v_discount_total, v_total, v_cost_total, v_total - v_cost_total, v_bonus_earned,\n'
-    || E'    v_bonus_used, v_validated_items, v_created_at, _client_op_id,\n'
-    || E'    CASE WHEN v_payment_method = ''credit'' THEN v_total ELSE 0 END,\n'
-    || E'    v_price_below_min_flag\n'
-    || E'  );\n\n'
+  v_old := E'  );\n\n'
+    || E'  IF v_customer_id IS NOT NULL THEN';
+  v_new := E'  );\n\n'
     || E'  -- Notify each approved store admin once per affected product line.\n'
     || E'  FOR v_item IN SELECT value FROM jsonb_array_elements(v_validated_items)\n'
     || E'  LOOP\n'
@@ -183,9 +216,10 @@ BEGIN
     || E'        AND admin_profile.role::text = ''admin''\n'
     || E'        AND admin_profile.status::text = ''approved'';\n'
     || E'    END IF;\n'
-    || E'  END LOOP;';
+    || E'  END LOOP;\n\n'
+    || E'  IF v_customer_id IS NOT NULL THEN';
   IF position(v_old IN v_definition) = 0 THEN
-    RAISE EXCEPTION 'commit_offline_sale sales insert values changed; review migration 034';
+    RAISE EXCEPTION 'commit_offline_sale notification insertion point changed; review migration 034';
   END IF;
   v_definition := replace(v_definition, v_old, v_new);
 
