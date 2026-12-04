@@ -36,6 +36,8 @@ DECLARE
   v_begin_position integer;
   v_declaration_block text;
 BEGIN
+  -- Normalize line endings: functions saved from Windows editors contain CRLF.
+  v_definition := replace(v_definition, E'\r\n', E'\n');
   v_declare_position := position('DECLARE' IN v_definition);
   IF v_declare_position = 0 THEN
     RAISE EXCEPTION 'commit_offline_sale DECLARE block not found; review migration 034';
@@ -75,10 +77,11 @@ BEGIN
     );
   END IF;
 
-  v_old := E'  -- Rebuild line items using server-side product identity/cost and reject the\n'
-    || E'  -- whole receipt if any item is missing or has already been sold.\n'
-    || E'  FOR v_item IN SELECT value FROM jsonb_array_elements(_sale->''items'')\n'
-    || E'  LOOP';
+  -- Anchor on the validation loop itself (it starts with the scrap branch),
+  -- not on its comment, which may be missing in the live function.
+  v_old := E'  FOR v_item IN SELECT value FROM jsonb_array_elements(_sale->''items'')\n'
+    || E'  LOOP\n'
+    || E'    IF coalesce(v_item->>''kind'', ''product'') = ''scrap'' THEN';
   v_new := E'  SELECT least(100, greatest(0, coalesce(seller_discount_below_visible_percent, 0)))\n'
     || E'    INTO v_seller_discount_percent\n'
     || E'    FROM public.shop_settings\n'
@@ -249,6 +252,10 @@ BEGIN
 
   EXECUTE v_definition;
 END;
+$$;
+
+NOTIFY pgrst, 'reload schema';
+COMMIT;
 $$;
 
 NOTIFY pgrst, 'reload schema';
