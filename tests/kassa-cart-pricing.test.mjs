@@ -8,6 +8,7 @@ const checkoutSource = readFileSync(new URL("../components/crm/screens/kassa/ind
 
 test("editing total price updates price per gram and vice versa", () => {
   assert.equal(calculateGramFromTotal(2, 17000), 8500)
+  assert.equal(calculateGramFromTotal(2, 16000), 8000)
   assert.equal(calculateTotalFromGram(2, 8500), 17000)
   assert.equal(calculateGramFromTotal(3, 101), 33.67)
   assert.equal(calculateTotalFromGram(3, 33.67), 101)
@@ -16,7 +17,7 @@ test("editing total price updates price per gram and vice versa", () => {
 test("the cart uses one scroll area and keeps discounts under Additional", () => {
   assert.doesNotMatch(cartSource, /Своя цена|<Tag/)
   assert.doesNotMatch(cartSource, /max-h-\[34vh\]\s+overflow-y-auto/)
-  assert.match(cartSource, /Цена изделия \$\{i\.name\}/)
+  assert.match(cartSource, /Цена продажи \$\{i\.name\}/)
   assert.match(checkoutSource, /changeItemPrice=\{changeItemPrice\}/)
   assert.match(cartSource, /border-primary\/20 bg-primary\/5/)
   assert.match(cartSource, /Скидка/)
@@ -26,4 +27,15 @@ test("the cart uses one scroll area and keeps discounts under Additional", () =>
 test("the checkout updates the unit price from the entered total", () => {
   assert.match(checkoutSource, /calculateGramFromTotal\(i\.weight, price\)/)
   assert.match(checkoutSource, /calculateTotalFromGram\(i\.weight, perGram\)/)
+  assert.match(
+    checkoutSource,
+    /price_per_gram:\s*p\.weight > 0\s*\?\s*calculateGramFromTotal\(p\.weight, p\.sale_price\)\s*:\s*p\.price_per_gram_sale/,
+  )
+})
+
+test("cart shows one editable sale price and a highlighted remove button", () => {
+  assert.match(cartSource, /Цена продажи:/)
+  assert.doesNotMatch(cartSource, /product\?\.purchase_price_visible/)
+  assert.match(cartSource, /className="h-9 w-9 shrink-0 self-start rounded-lg text-destructive/)
+  assert.match(cartSource, /<Trash2 className="h-5 w-5" \/>/)
 })
