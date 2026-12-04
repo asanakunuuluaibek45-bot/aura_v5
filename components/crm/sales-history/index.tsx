@@ -55,6 +55,7 @@ function unitToRow(unit: SaleUnit): HistoryRow {
     loss: Math.max(0, cost - price),
     syncStatus: unit.sale.sync_status,
     syncError: unit.sale.sync_error,
+    priceBelowMin: unit.sale.price_below_min_flag === true,
   }
 }
 

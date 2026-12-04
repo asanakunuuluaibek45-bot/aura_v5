@@ -3252,7 +3252,8 @@ CREATE TABLE public.sales (
     updated_at timestamp with time zone DEFAULT now(),
     client_op_id text,
     deleted_at timestamp with time zone,
-    idx integer
+    idx integer,
+    price_below_min_flag boolean DEFAULT false NOT NULL
 );
 
 
@@ -3286,6 +3287,8 @@ CREATE TABLE public.shop_settings (
     frozen_by uuid,
     notes text,
     seq_id integer,
+    seller_discount_below_visible_percent numeric(5,2) DEFAULT 0 NOT NULL,
+    CONSTRAINT shop_settings_seller_discount_below_visible_percent_check CHECK ((seller_discount_below_visible_percent >= 0) AND (seller_discount_below_visible_percent <= 100)),
     CONSTRAINT shop_settings_subscription_status_check CHECK ((subscription_status = ANY (ARRAY['trial'::text, 'active'::text, 'past_due'::text, 'frozen'::text, 'cancelled'::text])))
 );
 

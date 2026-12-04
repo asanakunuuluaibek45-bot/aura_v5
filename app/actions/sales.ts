@@ -22,6 +22,8 @@ async function requireProfile() {
 }
 
 const SALE_COLUMNS =
+  "id, shop_id, seller_id, seller_name, customer_id, customer_name, customer_phone, payment_method, amount_cash, amount_electronic, subtotal, discount, total, cost_total, profit, bonus_earned, bonus_used, items, created_at, updated_at, deleted_at, client_op_id, cash_operation_id, price_below_min_flag"
+const LEGACY_SALE_COLUMNS =
   "id, shop_id, seller_id, seller_name, customer_id, customer_name, customer_phone, payment_method, amount_cash, amount_electronic, subtotal, discount, total, cost_total, profit, bonus_earned, bonus_used, items, created_at, updated_at, deleted_at, client_op_id, cash_operation_id"
 const REPORT_PAGE_SIZE = 500
 
@@ -38,7 +40,7 @@ export async function getSales(): Promise<Sale[]> {
   let { data, error } = await readSales(SALE_COLUMNS + ", receipt_type")
   // До применения миграции 007 колонки receipt_type нет — читаем без неё.
   if (error && MISSING_SCHEMA_CODES.includes(error.code ?? "")) {
-    ;({ data, error } = await readSales(SALE_COLUMNS))
+    ;({ data, error } = await readSales(LEGACY_SALE_COLUMNS))
   }
   if (error) throw error
   return ((data ?? []) as unknown as Sale[])
@@ -140,7 +142,7 @@ async function readSalesPage(
 
   let { data, error } = await readPage(SALE_COLUMNS + ", receipt_type")
   if (error && MISSING_SCHEMA_CODES.includes(error.code ?? "")) {
-    ;({ data, error } = await readPage(SALE_COLUMNS))
+    ;({ data, error } = await readPage(LEGACY_SALE_COLUMNS))
   }
   if (error) throw new Error(`Не удалось загрузить историю продаж: ${error.message}`)
 
@@ -339,7 +341,7 @@ export async function getSalesInRange(input: {
     }
     let result = await readExtraSales(SALE_COLUMNS + ", receipt_type")
     if (result.error && MISSING_SCHEMA_CODES.includes(result.error.code ?? "")) {
-      result = await readExtraSales(SALE_COLUMNS)
+      result = await readExtraSales(LEGACY_SALE_COLUMNS)
     }
     if (result.error) break
     sales.push(...((result.data ?? []) as Sale[]))

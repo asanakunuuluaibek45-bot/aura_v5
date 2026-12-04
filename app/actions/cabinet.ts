@@ -32,6 +32,7 @@ export type CabinetData = {
   /** Тип чека по умолчанию в кассе (миграция 007). */
   defaultReceiptType: ReceiptTypeSetting
   shopAddress: string
+  sellerDiscountBelowVisiblePercent: number
 }
 
 /**
@@ -53,14 +54,38 @@ async function readDefaultReceiptType(
   return storedValue == null ? "fiscal" : normalizeReceiptTypeSetting(storedValue)
 }
 
+async function readSellerDiscountBelowVisiblePercent(
+  supabase: Awaited<ReturnType<typeof requireApprovedContext>>["supabase"],
+  shopId: string | null,
+): Promise<number> {
+  if (!shopId) return 0
+  const { data, error } = await supabase
+    .from("shop_settings")
+    .select("seller_discount_below_visible_percent")
+    .eq("shop_id", shopId)
+    .maybeSingle()
+  if (error) return 0
+  const value = Number((data as { seller_discount_below_visible_percent?: unknown } | null)
+    ?.seller_discount_below_visible_percent)
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0
+}
+
 /** Данные кабинета с учётом роли: супер-админ видит всех, админ — своих продавцов. */
 export async function getCabinetData(): Promise<CabinetData> {
   const { supabase, profile, shopId } = await requireProfile()
 
   const defaultReceiptType = await readDefaultReceiptType(supabase, shopId)
+  const sellerDiscountBelowVisiblePercent = await readSellerDiscountBelowVisiblePercent(supabase, shopId)
 
   if (profile.role === "seller") {
-    return { team: [], requests: [], defaultBonusRate: profile.bonus_rate ?? 2, defaultReceiptType, shopAddress: "" }
+    return {
+      team: [],
+      requests: [],
+      defaultBonusRate: profile.bonus_rate ?? 2,
+      defaultReceiptType,
+      shopAddress: "",
+      sellerDiscountBelowVisiblePercent,
+    }
   }
 
   const isSuper = profile.role === "super_admin"
@@ -109,6 +134,7 @@ export async function getCabinetData(): Promise<CabinetData> {
     requests,
     defaultBonusRate: Number(settings?.default_bonus_rate ?? 2),
     defaultReceiptType,
+    sellerDiscountBelowVisiblePercent,
     shopAddress: typeof settings?.shop_address === "string" ? settings.shop_address : "",
   }
 }
@@ -162,6 +188,35 @@ export async function setDefaultReceiptType(value: ReceiptTypeSetting) {
   }
   if (!data) throw new Error("Настройки магазина не найдены")
   revalidatePath("/")
+  revalidatePath("/crm")
+}
+
+/** Настраивает разрешённое снижение ниже видимой закупочной цены — только admin магазина. */
+export async function setSellerDiscountBelowVisiblePercent(value: number) {
+  const { supabase, profile, shopId } = await requireAdmin()
+  if (profile.role !== "admin") throw new Error("Только администратор магазина может менять это ограничение")
+  if (!shopId) throw new Error("Сначала выберите магазин")
+  const percent = Number(value)
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+    throw new Error("Укажите процент от 0 до 100")
+  }
+
+  const { data, error } = await supabase
+    .from("shop_settings")
+    .update({
+      seller_discount_below_visible_percent: percent,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("shop_id", shopId)
+    .select("seller_discount_below_visible_percent")
+    .maybeSingle()
+  if (error) {
+    if (["42703", "PGRST204"].includes(error.code ?? "")) {
+      throw new Error("Сначала примените миграцию 034_seller_price_floor.sql")
+    }
+    throw new Error(`Не удалось сохранить ограничение цены: ${error.message}`)
+  }
+  if (!data) throw new Error("Настройки магазина не найдены")
   revalidatePath("/crm")
 }
 

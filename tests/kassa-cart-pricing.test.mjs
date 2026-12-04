@@ -28,10 +28,10 @@ test("the cart uses one scroll area and keeps discounts under Additional", () =>
 
 test("the checkout updates the unit price from the entered total", () => {
   assert.match(checkoutSource, /calculateGramFromTotal\(i\.weight, price\)/)
-  assert.match(checkoutSource, /calculateTotalFromGram\(i\.weight, perGram\)/)
+  assert.match(checkoutSource, /calculateTotalFromGram\(i\.weight, enteredPerGram\)/)
   assert.match(
     checkoutSource,
-    /const initialSalePrice = p\.purchase_price_visible \?\? p\.sale_price/,
+    /const initialSalePrice = viewRole === "seller"[\s\S]*?Math\.max\(minimumPrice, p\.purchase_price_visible \?\? p\.sale_price\)/,
   )
   assert.match(
     checkoutSource,
@@ -72,7 +72,7 @@ test("QR scan allows adding immediately but prevents checkout until verified", (
   assert.match(searchSource, /onClick=\{\(\) => onToggleCart\(p\)\}/)
   assert.match(checkoutSource, /if \(qrValidationPending\)[\s\S]*?Нельзя завершить продажу/)
   assert.match(checkoutSource, /if \(qrValidationPending\)[\s\S]*?Дождитесь проверки магазина/)
-  assert.match(cartSource, /disabled=\{cart\.length === 0 \|\| submitting \|\| qrValidationPending\}/)
+  assert.match(cartSource, /disabled=\{cart\.length === 0 \|\| submitting \|\| qrValidationPending \|\| hasPriceBelowMinimum\}/)
   assert.match(cartSource, /Товар можно добавить в чек, но продажа станет доступна после проверки QR-кода/)
   assert.match(searchSource, /Товар найден по артикулу, проверяем ID магазина…/)
   assert.match(searchSource, /Не удалось проверить ID магазина\. Пересканируйте QR\./)

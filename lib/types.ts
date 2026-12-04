@@ -77,6 +77,7 @@ export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
 export type ShopSettings = {
   shop_id: string
   shop_name: string | null
+  seller_discount_below_visible_percent?: number
   shop_address?: string | null
   default_bonus_rate: number
   public_enabled: boolean
@@ -165,6 +166,14 @@ export type SaleItem = {
   price_per_gram?: number | null
   price: number
   cost: number
+  /** Цена строки до скидки. */
+  original_price?: number
+  /** Минимальная цена продавца на момент продажи; null для лома. */
+  min_price?: number | null
+  /** Скидка по позиции: исходная цена минус цена продажи. */
+  line_discount?: number
+  /** Цена закупки, видимая продавцу, для работы с черновиком офлайн. */
+  purchase_price_visible?: number | null
 }
 
 export type Sale = {
@@ -199,6 +208,8 @@ export type Sale = {
   cash_operation_id?: string | null
   /** Фискальный / нефискальный чек (миграция 007). null — не указан (старые продажи). */
   receipt_type?: ReceiptType | null
+  /** Хотя бы одна позиция продана ниже установленного минимума. */
+  price_below_min_flag?: boolean
 }
 
 /** Возврат одной позиции чека (таблица sale_returns, миграция v33). */
