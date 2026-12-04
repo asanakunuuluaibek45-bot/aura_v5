@@ -47,9 +47,12 @@ test("cart shows one editable sale price and a highlighted remove button", () =>
 })
 
 test("search cards stay visible, toggle from anywhere, and highlight when selected", () => {
-  assert.match(checkoutSource, /cartProductIds\.has\(p\.id\)\s*\|\|\s*\(p\.status === "in_stock" && !p\.is_hidden\)/)
+  assert.match(checkoutSource, /const selectedProducts = products\.filter\(\(product\) => cartProductIds\.has\(product\.id\)\)/)
+  assert.match(checkoutSource, /matchingProducts\.filter\(\(product\) => !cartProductIds\.has\(product\.id\)\)/)
   assert.match(searchSource, /role="button"[\s\S]*?aria-pressed=\{isInCart\}/)
   assert.match(searchSource, /onClick=\{\(\) => onToggleCart\(p\)\}/)
   assert.match(searchSource, /border-primary\/20 bg-primary\/5/)
+  assert.match(searchSource, /const hasSelectedResults = visibleResults\.some/)
+  assert.match(searchSource, /const shouldShowResults = isSearching \|\| hasSelectedResults/)
   assert.match(searchSource, /flex h-7 shrink-0 items-center rounded-lg border/)
 })
