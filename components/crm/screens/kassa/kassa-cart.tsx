@@ -217,7 +217,7 @@ export function KassaCart({
           <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
             <ShoppingCart className="h-4 w-4" />
           </div>
-          <h2 className="truncate text-sm font-semibold">Чек / Корзина</h2>
+          <h2 className="truncate text-sm font-semibold">Чек</h2>
           {cart.length > 0 && (
             <Badge variant="secondary" className="px-2 py-0.5 text-xs font-mono font-bold bg-primary/15 text-primary border-primary/20">
               {cart.length}
@@ -233,10 +233,10 @@ export function KassaCart({
               size="sm"
               onClick={handleReset}
               className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-              title="Очистить чек и сбросить данные"
+              title="Сбросить чек и данные"
             >
               <RefreshCw className="h-3 w-3" />
-              Очистить
+              Сбросить
             </Button>
           )}
           {isMobile && (
@@ -300,53 +300,44 @@ export function KassaCart({
                 >
                   <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-1.5 text-xs">
+                      <div className="flex min-w-0 items-center gap-1.5 text-sm">
                         {isScrap && <Recycle className="mr-1 inline h-3 w-3 text-primary" />}
                         <span className="min-w-0 flex-1 truncate font-semibold">{i.name}</span>
                         {itemMeta && (
-                          <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
+                          <span className="shrink-0 text-sm font-medium text-foreground">
                             {itemMeta}
                           </span>
                         )}
-                        <div className="flex shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground">
-                          {discountVal > 0 ? (
-                            <>
-                              <span className="mr-1 text-[10px] line-through opacity-60">{formatSom(i.price)}</span>
-                              <span className="font-semibold text-primary">{formatSom(effectiveUnitPrice)}</span>
-                            </>
-                          ) : (
-                            formatSom(i.price)
-                          )}{" "}
-                          <span className="text-[10px] opacity-70">
-                            {isScrap ? `· ${formatWeight(i.weight)} лома` : "· 1 ед."}
-                          </span>
-                        </div>
                       </div>
                       {isAdmin && (
-                        <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold">
-                          <span className="font-sans font-medium text-muted-foreground">
-                            Себестоимость:
-                          </span>
-                          {formatSom(i.cost)}
-                          {costPerGram !== null && (
-                            <span className="ml-1 text-xs font-normal text-muted-foreground">
-                              ({formatSom(costPerGram)}/г)
+                        <div className="mt-1">
+                          <div className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold">
+                            <span className="font-sans font-medium text-muted-foreground">
+                              Себестоимость:
                             </span>
+                            {formatSom(i.cost)}
+                          </div>
+                          {costPerGram !== null && (
+                            <div className="font-mono text-xs text-muted-foreground">
+                              ({formatSom(costPerGram)}/г)
+                            </div>
                           )}
                         </div>
                       )}
                       {product?.purchase_price_visible != null && (
-                        <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm">
-                          <span className="font-sans font-medium text-muted-foreground">
-                            Цена продажи:
-                          </span>
-                          <strong className="font-mono text-foreground">
-                            {formatSom(product.purchase_price_visible)}
-                          </strong>
-                          {sellerPerGram != null && (
-                            <span className="font-mono ml-1">
-                              ({formatSom(sellerPerGram)}/г)
+                        <div className="mt-1">
+                          <div className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm">
+                            <span className="font-sans font-medium text-muted-foreground">
+                              Цена продажи:
                             </span>
+                            <strong className="font-mono text-foreground">
+                              {formatSom(product.purchase_price_visible)}
+                            </strong>
+                          </div>
+                          {sellerPerGram != null && (
+                            <div className="font-mono text-xs text-muted-foreground">
+                              ({formatSom(sellerPerGram)}/г)
+                            </div>
                           )}
                         </div>
                       )}
@@ -371,7 +362,7 @@ export function KassaCart({
                   {(isScrap || i.weight > 0) && (
                     <div className="flex flex-col gap-1.5 rounded-lg border border-border/30 bg-muted/30 p-1.5 text-[10px]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-muted-foreground">По граммам:</span>
+                        <span className="font-medium text-muted-foreground">Расчёт по весу:</span>
                         <div className="flex shrink-0 items-center gap-1">
                           <Input
                             type="number"
@@ -442,9 +433,9 @@ export function KassaCart({
               onClick={() => setIsAdditionalOpen((previous) => !previous)}
               className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-muted/50"
               aria-expanded={isAdditionalOpen}
-              aria-label={isAdditionalOpen ? "Свернуть дополнительные настройки" : "Развернуть дополнительные настройки"}
+              aria-label={isAdditionalOpen ? "Свернуть скидки и комментарии" : "Развернуть скидки и комментарии"}
             >
-              <span className="text-xs font-semibold text-foreground">Дополнительно</span>
+              <span className="text-sm font-semibold text-foreground">Скидки и комментарий</span>
               <ChevronDown
                 className={cn(
                   "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
