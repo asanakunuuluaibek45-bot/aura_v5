@@ -254,10 +254,11 @@ export function KassaScreen({
 
   const results = useMemo(() => {
     if (!isSearchReady(debounced, MIN_QUERY)) return []
+    const cartProductIds = new Set(cart.map((item) => item.product_id))
     return filterProducts(products, debounced).filter(
-      (p) => p.status === "in_stock" && !p.is_hidden,
+      (p) => cartProductIds.has(p.id) || (p.status === "in_stock" && !p.is_hidden),
     )
-  }, [products, debounced])
+  }, [products, debounced, cart])
 
   useEffect(() => setVisible(pageSize), [debounced, pageSize])
 
