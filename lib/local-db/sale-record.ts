@@ -29,7 +29,7 @@ export async function persistOfflineSale(input: {
       const current =
         ((await products.get(productId)) as Product | undefined) ?? cachedById.get(productId)
 
-      if (!current || current.shop_id !== input.sale.shop_id) {
+      if (!current || (current.current_location_shop_id ?? current.shop_id) !== input.sale.shop_id) {
         throw new Error('Товар не найден в локальном каталоге. Сначала обновите каталог.')
       }
       if (current.deleted_at || current.status !== 'in_stock') {
