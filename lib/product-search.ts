@@ -124,11 +124,15 @@ export function filterProductsByQrIdentity(
 ): Product[] {
   if (!identity) return products
   const sku = identity.sku.trim().toLocaleUpperCase("ru-RU")
-  return products.filter(
-    (product) =>
-      product.shop_seq_id === identity.shopSeqId &&
-      product.sku?.trim().toLocaleUpperCase("ru-RU") === sku,
+  const skuMatches = products.filter(
+    (product) => product.sku?.trim().toLocaleUpperCase("ru-RU") === sku,
   )
+  const originMatches = skuMatches.filter((product) => product.shop_seq_id === identity.shopSeqId)
+
+  // shop_seq_id is derived server-side and may be absent on older local-sync
+  // rows. The scanned QR was already verified against the received product;
+  // only fall back when this SKU identifies exactly one visible product.
+  return originMatches.length > 0 ? originMatches : skuMatches.length === 1 ? skuMatches : []
 }
 
 export function matchesSupplier(

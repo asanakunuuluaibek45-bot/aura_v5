@@ -9,6 +9,8 @@ export type LocalQrProduct = {
   shop_id?: string | null
   current_location_shop_id?: string | null
   shop_seq_id?: number | null
+  qr_origin_shop_seq_id?: number | null
+  qr_accepted_at_shop_id?: string | null
   sku?: string | null
   status?: string | null
   deleted_at?: string | null
@@ -69,16 +71,43 @@ export function hasCurrentShopQrProduct(
   skuValue: string,
 ): boolean {
   const sku = normalizeSku(skuValue)
-  return products.some((product) =>
+  const matchingStock = products.filter((product) =>
     !product.deleted_at &&
     (product.current_location_shop_id ?? product.shop_id) === shopId &&
-    product.shop_seq_id === shopSeqId &&
     normalizeSku(product.sku) === sku &&
     (product.status === "in_stock" || product.status === "reserved"),
   )
+  return matchingStock.some((product) =>
+    (product.qr_origin_shop_seq_id ?? product.shop_seq_id) === shopSeqId,
+  ) || (
+    matchingStock.length === 1 &&
+    matchingStock[0].qr_origin_shop_seq_id == null &&
+    matchingStock[0].shop_seq_id == null
+  )
 }
 
-export function canAcceptReceivedQrOffline(
+/** Exact QR identity already exists in active, in-stock local inventory. */
+export function hasExactCurrentShopQrProduct(
+  products: LocalQrProduct[],
+  shopId: string,
+  shopSeqId: number,
+  skuValue: string,
+): boolean {
+  const sku = normalizeSku(skuValue)
+  const matchingStock = products.filter((product) =>
+    !product.deleted_at &&
+    (product.current_location_shop_id ?? product.shop_id) === shopId &&
+    normalizeSku(product.sku) === sku &&
+    (product.status === "in_stock" || product.status === "reserved"),
+  )
+  const exactMatches = matchingStock.filter((product) =>
+    (product.qr_origin_shop_seq_id ?? product.shop_seq_id) === shopSeqId &&
+    (product.shop_id === shopId || product.qr_accepted_at_shop_id === shopId),
+  )
+  return exactMatches.length === 1
+}
+
+export function canAcceptReceivedQrFromCache(
   registry: unknown,
   products: LocalQrProduct[],
   shopId: string,

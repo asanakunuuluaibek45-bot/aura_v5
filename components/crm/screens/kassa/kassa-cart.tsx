@@ -74,6 +74,7 @@ interface KassaCartProps {
   total: number
   bonusEarned: number
   submitting: boolean
+  qrValidationPending: boolean
   submit: () => void
   handleReset: () => void
 }
@@ -135,6 +136,7 @@ export function KassaCart({
   total,
   bonusEarned,
   submitting,
+  qrValidationPending,
   submit,
   handleReset,
 }: KassaCartProps) {
@@ -740,15 +742,24 @@ export function KassaCart({
                 <span className="font-mono font-bold">+{bonusEarned}</span>
               </div>
             )}
+            {qrValidationPending && (
+              <div
+                className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200"
+                role="status"
+                aria-live="polite"
+              >
+                Товар можно добавить в чек, но продажа станет доступна после проверки QR-кода.
+              </div>
+            )}
           </div>
 
           <Button 
             className="w-full text-xs font-bold shadow-md h-10 transition-transform active:scale-[0.99]" 
             size="default" 
-            disabled={cart.length === 0 || submitting} 
+            disabled={cart.length === 0 || submitting || qrValidationPending}
             onClick={submit}
           >
-            {submitting ? "Продаём..." : `Продать · ${formatSom(total)}`}
+            {submitting ? "Продаём..." : qrValidationPending ? "Проверяем QR…" : `Продать · ${formatSom(total)}`}
           </Button>
         </div>
       </div>

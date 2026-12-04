@@ -1,16 +1,25 @@
 import { checkQrShop, type QrShopCheck } from "@/app/actions/qr"
-import { getActiveLocalShopId, getLocalDB, getMeta, setMeta } from "@/lib/local-db/db"
+import {
+  getActiveLocalShopId,
+  getLocalDB,
+  getMeta,
+  getSavedUserSession,
+  setMeta,
+} from "@/lib/local-db/db"
 import { checkLocalRevisionShop } from "@/lib/revision-offline"
 import type { Product } from "@/lib/types"
 import {
-  canAcceptReceivedQrOffline,
+  canAcceptReceivedQrFromCache,
+  hasExactCurrentShopQrProduct,
+  hasReceivedQrIdentity,
   mergeReceivedQrIdentities,
   type ReceivedQrIdentity,
   type ReceivedQrRegistry,
 } from "@/lib/qr-origin-registry-core"
 
 export {
-  canAcceptReceivedQrOffline,
+  canAcceptReceivedQrFromCache,
+  hasExactCurrentShopQrProduct,
   hasCurrentShopQrProduct,
   hasReceivedQrIdentity,
   mergeReceivedQrIdentities,
@@ -43,27 +52,61 @@ export async function rememberReceivedQrIdentities(
   await setMeta(key, mergeReceivedQrIdentities(current, identities))
 }
 
-async function canUseOfflineReceivedQr(
+async function getLocalProductsBySku(sku: string): Promise<Product[]> {
+  try {
+    const db = await getLocalDB()
+    const keys = [...new Set([sku, sku.toLocaleLowerCase("ru-RU")])]
+    return (await Promise.all(
+      keys.map((key) => db.getAllFromIndex("products", "sku", key) as Promise<Product[]>),
+    )).flat()
+  } catch {
+    return []
+  }
+}
+
+async function canUseReceivedQrCache(
   shopId: string,
   shopSeqId: number,
   sku: string,
+  products: Product[],
 ): Promise<boolean> {
   try {
-    const [registry, db] = await Promise.all([
-      getMeta<ReceivedQrRegistry>(registryKey(shopId), {}),
-      getLocalDB(),
-    ])
-    const products = await db.getAll("products") as Product[]
-    return canAcceptReceivedQrOffline(registry, products, shopId, shopSeqId, sku)
+    const registry = await getMeta<ReceivedQrRegistry>(registryKey(shopId), {})
+    if (!hasReceivedQrIdentity(registry, shopSeqId, sku)) return false
+    return canAcceptReceivedQrFromCache(registry, products, shopId, shopSeqId, sku)
   } catch {
     return false
   }
 }
 
+async function getLocalShopId(requestedShopId: string | null): Promise<string | null> {
+  if (requestedShopId && requestedShopId !== "default_shop") return requestedShopId
+  try {
+    const activeShopId = await getActiveLocalShopId()
+    if (activeShopId && activeShopId !== "default_shop") return activeShopId
+  } catch {
+    // Keep checking the saved single-shop profile or the server.
+  }
+
+  // Older/single-shop accounts may not have an active branch marker yet.
+  // Their saved session and scoped local inventory still identify the home shop.
+  try {
+    const session = await getSavedUserSession()
+    const savedShopId = session?.shopId
+    if (savedShopId && savedShopId !== "default_shop") return savedShopId
+    const profileShopId = session?.profile?.shop_id
+    return typeof profileShopId === "string" && profileShopId !== "default_shop"
+      ? profileShopId
+      : null
+  } catch {
+    return null
+  }
+}
+
 /**
- * Own labels use the local shop number. A foreign label needs a server receipt
- * check online; offline, both its exact origin+SKU pair and local stock row must
- * have been recorded after a successful receipt.
+ * Known stock is validated locally first. Unknown QR identities are checked by
+ * the authenticated server while local IndexedDB lookups run; offline mode can
+ * still compare the cached shop number with the scanned number.
  */
 export async function validateQrIdentity(
   requestedShopId: string | null,
@@ -75,12 +118,13 @@ export async function validateQrIdentity(
     return { ok: false, reason: "unauthorized" }
   }
 
-  let shopId = requestedShopId
-  if (!shopId) shopId = await getActiveLocalShopId()
+  const shopId = await getLocalShopId(requestedShopId)
+  let ownSettings: { seq_id?: number | null; shop_name?: string | null } | undefined
   if (shopId) {
     try {
       const db = await getLocalDB()
       const settings = await db.get("shop_settings", shopId)
+      ownSettings = settings
       if (settings?.seq_id === shopSeqId) {
         return checkLocalRevisionShop(shopSeqId, settings.seq_id)
       }
@@ -89,16 +133,43 @@ export async function validateQrIdentity(
     }
   }
 
-  if (typeof navigator !== "undefined" && navigator.onLine) {
-    try {
-      return await checkQrShop(shopSeqId, sku)
-    } catch {
-      // A recorded receipt may still permit a safe, exact local-stock check.
+  const online = typeof navigator !== "undefined" && navigator.onLine
+  const serverCheckPromise: Promise<QrShopCheck | null> =
+    online
+      ? checkQrShop(shopSeqId, sku).catch(() => null)
+      : Promise.resolve(null)
+  const localProductsPromise = getLocalProductsBySku(sku)
+  const cacheCheckPromise = shopId
+    ? localProductsPromise.then((products) => canUseReceivedQrCache(shopId, shopSeqId, sku, products))
+    : Promise.resolve(false)
+  const [localProducts, cachedMatch] = await Promise.all([localProductsPromise, cacheCheckPromise])
+
+  if (
+    shopId
+    && hasExactCurrentShopQrProduct(localProducts, shopId, shopSeqId, sku)
+  ) {
+    return { ok: true, shopSeqId, shopName: ownSettings?.shop_name ?? null }
+  }
+  if (cachedMatch) return { ok: true, shopSeqId, shopName: null }
+
+  const serverCheck = await serverCheckPromise
+  if (serverCheck?.ok) return serverCheck
+  if (serverCheck?.reason === "foreign_shop" || serverCheck?.reason === "unauthorized") return serverCheck
+  if (
+    ownSettings
+    && validShopSeqId(ownSettings.seq_id ?? 0)
+    && ownSettings.seq_id !== shopSeqId
+  ) {
+    const ownSeqId = ownSettings.seq_id as number
+    return {
+      ok: false,
+      reason: "foreign_shop",
+      scannedSeqId: shopSeqId,
+      ownSeqId,
+      ownShopName: ownSettings.shop_name ?? null,
     }
   }
+  if (serverCheck) return serverCheck
 
-  if (shopId && await canUseOfflineReceivedQr(shopId, shopSeqId, sku)) {
-    return { ok: true, shopSeqId, shopName: null }
-  }
   return { ok: false, reason: "verification_failed" }
 }

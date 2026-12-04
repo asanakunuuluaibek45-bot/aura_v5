@@ -98,6 +98,10 @@ export type Product = {
   shop_id: string
   /** Physical branch that currently holds the product. */
   current_location_shop_id?: string | null
+  /** Persisted source QR number, available to devices after they go offline. */
+  qr_origin_shop_seq_id?: number | null
+  /** Branch that last recorded receipt of this product by transfer. */
+  qr_accepted_at_shop_id?: string | null
   /** Короткий числовой ID магазина для QR-ссылок (seq_id из shop_settings). */
   shop_seq_id?: number | null
   created_by: string

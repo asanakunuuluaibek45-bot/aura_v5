@@ -6,7 +6,7 @@ import { PackageSearch, Plus, Check, X } from "lucide-react"
 import { formatDate, formatSom, formatWeight } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { Product } from "@/lib/types"
-import { ProductSearch } from "@/components/crm/product-search"
+import { ProductSearch, type ProductSearchScanStatus } from "@/components/crm/product-search"
 import { filterProductsByQrIdentity, isSearchReady, type ProductQrIdentity } from "@/lib/product-search"
 
 interface KassaSearchProps {
@@ -22,6 +22,8 @@ interface KassaSearchProps {
   qtyInCart: (id: string) => number
   addToCart: (p: Product) => void
   onToggleCart?: (p: Product) => void
+  onImmediateSearch: (sku: string) => void
+  onQrScanStatus: (sku: string, shopSeqId: number | null, status: ProductSearchScanStatus) => void
   minQuery: number
   isAdmin: boolean
 }
@@ -44,7 +46,6 @@ function ProductRow({
   const sellerPerGram = p.price_per_gram_purchase_visible ?? (p.weight > 0 && p.purchase_price_visible != null ? p.purchase_price_visible / p.weight : null)
   const purchasePerGram = p.price_per_gram_purchase ?? (p.weight > 0 ? p.purchase_price / p.weight : null)
   const isInCart = inCart > 0
-
   return (
     <div
       role="button"
@@ -60,7 +61,8 @@ function ProductRow({
         }
       }}
       className={cn(
-        "group flex min-w-0 cursor-pointer select-none flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-sm transition-all hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.995] sm:p-3.5",
+        "group flex min-w-0 select-none flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-sm transition-all sm:p-3.5",
+        "cursor-pointer hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.995]",
         isInCart
           ? "border-primary/20 bg-primary/5"
           : isLoss
@@ -173,21 +175,40 @@ export function KassaSearch({
   onToggleCart,
   minQuery,
   isAdmin,
+  onImmediateSearch,
+  onQrScanStatus,
 }: KassaSearchProps) {
   const isSearching = isSearchReady(query, minQuery)
   const isTooShort = query.trim().length > 0 && query.trim().length < minQuery && !isSearchReady(query, minQuery)
   const [scannedQrIdentity, setScannedQrIdentity] = useState<ProductQrIdentity | null>(null)
+  const [scanStatus, setScanStatus] = useState<"pending" | "failed" | null>(null)
+  const scanPending = scanStatus !== null
 
   const handleToggle = onToggleCart || addToCart
-  const visibleResults = filterProductsByQrIdentity(results, scannedQrIdentity)
+  const visibleResults = scanPending && scannedQrIdentity
+    ? results.filter(
+        (product) =>
+          product.sku?.trim().toLocaleUpperCase("ru-RU")
+          === scannedQrIdentity.sku.trim().toLocaleUpperCase("ru-RU"),
+      )
+    : filterProductsByQrIdentity(results, scannedQrIdentity)
   const hasSelectedResults = visibleResults.some((product) => qtyInCart(product.id) > 0)
   const shouldShowResults = isSearching || hasSelectedResults
   const handleQueryChange = (value: string) => {
     setScannedQrIdentity(null)
+    setScanStatus(null)
     setQuery(value)
   }
-  const handleScan = (sku: string, shopSeqId: number | null) => {
+  const handleScan = (sku: string, shopSeqId: number | null, status: ProductSearchScanStatus) => {
+    onQrScanStatus(sku, shopSeqId, status)
+    if (status === "rejected" || status === "cancelled") {
+      setScannedQrIdentity(null)
+      setScanStatus(null)
+      return
+    }
+    onImmediateSearch(sku)
     setScannedQrIdentity(shopSeqId === null ? null : { sku, shopSeqId })
+    setScanStatus(status === "pending" || status === "failed" ? status : null)
   }
 
   return (
@@ -210,6 +231,13 @@ export function KassaSearch({
 
       {/* Основной список результатов */}
       <div className="relative w-full">
+        {scanPending && (
+          <p className="mb-2 text-center text-xs text-muted-foreground" role="status" aria-live="polite">
+            {scanStatus === "failed"
+              ? "Не удалось проверить ID магазина. Пересканируйте QR."
+              : "Товар найден по артикулу, проверяем ID магазина…"}
+          </p>
+        )}
         {query.trim().length === 0 && !hasSelectedResults && (
           <div className="rounded-xl border border-dashed border-border/60 py-8 text-center bg-card/30">
             <PackageSearch className="mx-auto h-7 w-7 text-muted-foreground/40 mb-1.5" />
@@ -220,7 +248,9 @@ export function KassaSearch({
         {shouldShowResults && (
           !isSearchReady(debounced, minQuery) && !hasSelectedResults ? null : visibleResults.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border/80 py-8 text-center bg-card/30">
-              <p className="text-xs font-medium text-muted-foreground">Ничего не найдено</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                {scanPending ? "Ищем товар по артикулу…" : "Ничего не найдено"}
+              </p>
             </div>
           ) : (
             <div
