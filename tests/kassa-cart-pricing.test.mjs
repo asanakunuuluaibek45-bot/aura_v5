@@ -29,8 +29,13 @@ test("the checkout updates the unit price from the entered total", () => {
   assert.match(checkoutSource, /calculateTotalFromGram\(i\.weight, perGram\)/)
   assert.match(
     checkoutSource,
-    /price_per_gram:\s*p\.weight > 0\s*\?\s*calculateGramFromTotal\(p\.weight, p\.sale_price\)\s*:\s*p\.price_per_gram_sale/,
+    /const initialSalePrice = p\.purchase_price_visible \?\? p\.sale_price/,
   )
+  assert.match(
+    checkoutSource,
+    /price_per_gram:\s*p\.weight > 0\s*\?\s*calculateGramFromTotal\(p\.weight, initialSalePrice\)\s*:\s*p\.price_per_gram_purchase_visible \?\? p\.price_per_gram_sale/,
+  )
+  assert.match(checkoutSource, /price: initialSalePrice/)
 })
 
 test("cart shows one editable sale price and a highlighted remove button", () => {
