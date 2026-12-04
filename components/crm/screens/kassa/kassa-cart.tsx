@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { PAYMENT_METHODS, type Customer, type Product } from "@/lib/types"
 import { normalizeText } from "@/lib/product-search"
+import { purityFromMetal } from "@/lib/purity"
 import { RECEIPT_TYPES, type ReceiptType } from "@/lib/receipt-type"
 import { formatSom, formatWeight } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -283,6 +284,11 @@ export function KassaCart({
                   ? product.purchase_price_visible / product.weight
                   : null
               )
+              const itemMeta = [
+                purityFromMetal(product?.metal),
+                product?.sku,
+              ].filter((value): value is string => Boolean(value)).join(" · ")
+              const costPerGram = i.weight > 0 ? i.cost / i.weight : null
               
               const marketRate = isScrap ? scrapRateOf(i.metal ?? "") : 0
               const offMarket = isScrap && marketRate > 0 && Math.abs((i.price_per_gram ?? 0) - marketRate) / marketRate > 0.15
@@ -294,22 +300,45 @@ export function KassaCart({
                 >
                   <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="line-clamp-1 text-xs font-semibold">
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
                         {isScrap && <Recycle className="mr-1 inline h-3 w-3 text-primary" />}
-                        {i.name}
+                        <span className="line-clamp-1 min-w-0 flex-1">{i.name}</span>
+                        {itemMeta && (
+                          <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
+                            {itemMeta}
+                          </span>
+                        )}
                       </div>
-                      <div className="font-mono text-[11px] text-muted-foreground mt-0.5">
-                        {discountVal > 0 ? (
-                          <>
-                            <span className="line-through mr-1 opacity-60 text-[10px]">{formatSom(i.price)}</span>
-                            <span className="text-primary font-semibold">{formatSom(effectiveUnitPrice)}</span>
-                          </>
-                        ) : (
-                          formatSom(i.price)
-                        )}{" "}
-                        <span className="text-[10px] opacity-70">
-                          {isScrap ? `· ${formatWeight(i.weight)} лома` : "· 1 ед."}
-                        </span>
+                      <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
+                        <div className="min-w-0 font-mono text-[11px] text-muted-foreground">
+                          {discountVal > 0 ? (
+                            <>
+                              <span className="mr-1 text-[10px] line-through opacity-60">{formatSom(i.price)}</span>
+                              <span className="font-semibold text-primary">{formatSom(effectiveUnitPrice)}</span>
+                            </>
+                          ) : (
+                            formatSom(i.price)
+                          )}{" "}
+                          <span className="text-[10px] opacity-70">
+                            {isScrap ? `· ${formatWeight(i.weight)} лома` : "· 1 ед."}
+                          </span>
+                        </div>
+                        {(isScrap || i.weight > 0) && (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <Input
+                              type="number"
+                              min={0}
+                              step={1}
+                              inputMode="numeric"
+                              aria-label={`Цена изделия ${i.name}`}
+                              value={totalPriceInputs[i.lineId] ?? String(i.price)}
+                              onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
+                              onBlur={() => clearTotalPriceInput(i.lineId)}
+                              className="h-9 w-28 bg-background px-2 text-center font-mono text-sm font-semibold text-primary"
+                            />
+                            <span className="shrink-0 text-[10px] font-medium text-muted-foreground">с</span>
+                          </div>
+                        )}
                       </div>
                       {isAdmin && (
                         <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold">
@@ -317,6 +346,11 @@ export function KassaCart({
                             Себестоимость:
                           </span>
                           {formatSom(i.cost)}
+                          {costPerGram !== null && (
+                            <span className="ml-1 text-xs font-normal text-muted-foreground">
+                              ({formatSom(costPerGram)}/г)
+                            </span>
+                          )}
                         </div>
                       )}
                       {product?.purchase_price_visible != null && (
@@ -387,18 +421,6 @@ export function KassaCart({
                           />
                           <span className="text-[10px] text-muted-foreground">с/г</span>
                         </div>
-                        <Input
-                          type="number"
-                          min={0}
-                          step={1}
-                          inputMode="numeric"
-                          aria-label={`Цена изделия ${i.name}`}
-                          value={totalPriceInputs[i.lineId] ?? String(i.price)}
-                          onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
-                          onBlur={() => clearTotalPriceInput(i.lineId)}
-                          className="h-11 w-28 bg-background px-2 text-center font-mono text-base font-semibold text-primary"
-                        />
-                        <span className="shrink-0 text-[10px] font-medium text-muted-foreground">с</span>
                       </div>
                       {isScrap && marketRate > 0 && (
                         <span className="w-full text-[9px] text-muted-foreground">
@@ -469,19 +491,19 @@ export function KassaCart({
 
             {isCustomerOpen && (
               <div className="space-y-2 border-t border-border/40 p-2.5 pt-2">
-                <div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div className="relative" ref={autocompleteRef}>
-                    <User className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground z-10" />
+                    <User className="absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Имя клиента"
                       value={customerName}
                       onChange={(e) => { setCustomerId(null); setCustomerName(e.target.value); setShowSuggestions(true) }}
                       onFocus={() => setShowSuggestions(true)}
-                      className="h-8 pl-8 text-xs bg-background"
+                      className="h-11 bg-background pl-9 text-sm sm:h-9 sm:text-xs"
                       autoComplete="off"
                     />
                     {showSuggestions && (
-                      <div className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-card shadow-xl">
+                      <div className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-card shadow-lg">
                         {filteredCustomers.length > 0 ? filteredCustomers.map((c) => (
                           <button
                             key={c.id}
@@ -500,7 +522,7 @@ export function KassaCart({
                             )}
                           </button>
                         )) : (
-                          <div className="px-3 py-2 text-[11px] text-muted-foreground">
+                          <div role="status" aria-live="polite" className="border-t border-border/40 bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
                             {customerName.trim() || customerPhone.trim()
                               ? "Клиент не найден. Проверьте имя или телефон."
                               : customers.length > 0
@@ -511,8 +533,8 @@ export function KassaCart({
                       </div>
                     )}
                     {selectedCustomer && !showSuggestions && (selectedCustomer.purchase_count ?? 0) > 0 && (
-                      <div className="absolute left-0 right-0 top-full z-40 mt-1 flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5">
-                        <span className="text-[10px] text-primary font-medium">
+                      <div className="mt-1 flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5">
+                        <span className="text-[10px] font-medium text-primary">
                           {selectedCustomer.purchase_count} покупок в истории
                         </span>
                         {(selectedCustomer.is_blacklisted) && (
@@ -522,13 +544,13 @@ export function KassaCart({
                     )}
                   </div>
                   <div className="relative">
-                    <Phone className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input 
                       placeholder="Телефон" 
                       value={customerPhone} 
                       onChange={(e) => { setCustomerId(null); setCustomerPhone(e.target.value); setShowSuggestions(true) }}
                       onFocus={() => setShowSuggestions(true)}
-                      className="h-8 pl-8 text-xs bg-background" 
+                      className="h-11 bg-background pl-9 text-sm sm:h-9 sm:text-xs"
                     />
                   </div>
                 </div>
