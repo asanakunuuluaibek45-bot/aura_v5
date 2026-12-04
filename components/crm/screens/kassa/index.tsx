@@ -288,7 +288,9 @@ export function KassaScreen({
         metal: p.metal,
         kind: "product",
         price_per_gram:
-          p.price_per_gram_sale ?? (p.weight > 0 ? round(p.sale_price / p.weight, 2) : null),
+          p.weight > 0
+            ? calculateGramFromTotal(p.weight, p.sale_price)
+            : p.price_per_gram_sale,
         quantity: 1,
         price: p.sale_price,
         cost: p.purchase_price,
