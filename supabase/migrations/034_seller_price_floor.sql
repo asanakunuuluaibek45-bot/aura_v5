@@ -33,23 +33,47 @@ DECLARE
   v_old text;
   v_new text;
   v_declare_position integer;
+  v_begin_position integer;
+  v_declaration_block text;
 BEGIN
-  v_old := E'\nBEGIN\n';
-  v_new := E'  v_original_price numeric;\n'
-    || E'  v_min_price numeric;\n'
-    || E'  v_seller_discount_percent numeric := 0;\n'
-    || E'  v_discount_total numeric := 0;\n'
-    || E'  v_price_below_min_flag boolean := false;\n';
-  v_declare_position := position(v_old IN v_definition);
-  IF v_declare_position = 0
-     OR position('v_original_price numeric' IN v_definition) > 0
-     OR position('v_price_below_min_flag boolean' IN v_definition) > 0 THEN
-    RAISE EXCEPTION 'commit_offline_sale variable declarations changed; review migration 034';
+  v_declare_position := position('DECLARE' IN v_definition);
+  IF v_declare_position = 0 THEN
+    RAISE EXCEPTION 'commit_offline_sale DECLARE block not found; review migration 034';
   END IF;
-  v_definition := overlay(
-    v_definition PLACING v_new
-    FROM v_declare_position + 1 FOR 0
+  v_begin_position := position(
+    'BEGIN' IN substring(v_definition FROM v_declare_position + length('DECLARE'))
   );
+  IF v_begin_position = 0 THEN
+    RAISE EXCEPTION 'commit_offline_sale BEGIN block not found; review migration 034';
+  END IF;
+  v_begin_position := v_declare_position + length('DECLARE') + v_begin_position - 1;
+  v_declaration_block := substring(
+    v_definition
+    FROM v_declare_position + length('DECLARE')
+    FOR v_begin_position - (v_declare_position + length('DECLARE'))
+  );
+  v_new := '';
+  IF v_declaration_block !~ '(^|[[:space:]])v_original_price[[:space:]]+numeric([;[:space:]]|$)' THEN
+    v_new := v_new || E'  v_original_price numeric;\n';
+  END IF;
+  IF v_declaration_block !~ '(^|[[:space:]])v_min_price[[:space:]]+numeric([;[:space:]]|$)' THEN
+    v_new := v_new || E'  v_min_price numeric;\n';
+  END IF;
+  IF v_declaration_block !~ '(^|[[:space:]])v_seller_discount_percent[[:space:]]+numeric([;[:space:]]|$)' THEN
+    v_new := v_new || E'  v_seller_discount_percent numeric := 0;\n';
+  END IF;
+  IF v_declaration_block !~ '(^|[[:space:]])v_discount_total[[:space:]]+numeric([;[:space:]]|$)' THEN
+    v_new := v_new || E'  v_discount_total numeric := 0;\n';
+  END IF;
+  IF v_declaration_block !~ '(^|[[:space:]])v_price_below_min_flag[[:space:]]+boolean([;[:space:]]|$)' THEN
+    v_new := v_new || E'  v_price_below_min_flag boolean := false;\n';
+  END IF;
+  IF v_new <> '' THEN
+    v_definition := overlay(
+      v_definition PLACING v_new
+      FROM v_begin_position FOR 0
+    );
+  END IF;
 
   v_old := E'  -- Rebuild line items using server-side product identity/cost and reject the\n'
     || E'  -- whole receipt if any item is missing or has already been sold.\n'
