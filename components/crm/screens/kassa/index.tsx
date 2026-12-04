@@ -253,11 +253,17 @@ export function KassaScreen({
   const qtyInCart = (id: string) => cart.filter((i) => i.product_id === id).length
 
   const results = useMemo(() => {
-    if (!isSearchReady(debounced, MIN_QUERY)) return []
-    return filterProducts(products, debounced).filter(
-      (p) => p.status === "in_stock" && !p.is_hidden,
-    )
-  }, [products, debounced])
+    const cartProductIds = new Set(cart.map((item) => item.product_id))
+    const selectedProducts = products.filter((product) => cartProductIds.has(product.id))
+    const matchingProducts = isSearchReady(debounced, MIN_QUERY)
+      ? filterProducts(products, debounced).filter((product) => product.status === "in_stock" && !product.is_hidden)
+      : []
+
+    return [
+      ...selectedProducts,
+      ...matchingProducts.filter((product) => !cartProductIds.has(product.id)),
+    ]
+  }, [products, debounced, cart])
 
   useEffect(() => setVisible(pageSize), [debounced, pageSize])
 
@@ -277,7 +283,8 @@ export function KassaScreen({
         toast.error("Этот товар уже добавлен в чек")
         return prev
       }
-      if (p.sale_price < p.purchase_price) {
+      const initialSalePrice = p.purchase_price_visible ?? p.sale_price
+      if (initialSalePrice < p.purchase_price) {
         toast.warning(`«${p.name}» продаётся ниже закупочной цены`)
       }
       const line: ExtendedSaleItem = {
@@ -288,9 +295,11 @@ export function KassaScreen({
         metal: p.metal,
         kind: "product",
         price_per_gram:
-          p.price_per_gram_sale ?? (p.weight > 0 ? round(p.sale_price / p.weight, 2) : null),
+          p.weight > 0
+            ? calculateGramFromTotal(p.weight, initialSalePrice)
+            : p.price_per_gram_purchase_visible ?? p.price_per_gram_sale,
         quantity: 1,
-        price: p.sale_price,
+        price: initialSalePrice,
         cost: p.purchase_price,
         discountPercent: 0,
         discountSom: 0,

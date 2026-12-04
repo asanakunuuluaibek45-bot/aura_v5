@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { PAYMENT_METHODS, type Customer, type Product } from "@/lib/types"
 import { normalizeText } from "@/lib/product-search"
+import { purityFromMetal } from "@/lib/purity"
 import { RECEIPT_TYPES, type ReceiptType } from "@/lib/receipt-type"
 import { formatSom, formatWeight } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -216,7 +217,7 @@ export function KassaCart({
           <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
             <ShoppingCart className="h-4 w-4" />
           </div>
-          <h2 className="truncate text-sm font-semibold">Чек / Корзина</h2>
+          <h2 className="truncate text-sm font-semibold">Чек</h2>
           {cart.length > 0 && (
             <Badge variant="secondary" className="px-2 py-0.5 text-xs font-mono font-bold bg-primary/15 text-primary border-primary/20">
               {cart.length}
@@ -232,10 +233,10 @@ export function KassaCart({
               size="sm"
               onClick={handleReset}
               className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-              title="Очистить чек и сбросить данные"
+              title="Сбросить чек и данные"
             >
               <RefreshCw className="h-3 w-3" />
-              Очистить
+              Сбросить
             </Button>
           )}
           {isMobile && (
@@ -278,11 +279,11 @@ export function KassaCart({
               const itemLoss = !isScrap && effectiveUnitPrice < i.cost
               
               const product = productsMap.get(i.product_id!)  
-              const sellerPerGram = product?.price_per_gram_purchase_visible ?? (
-                product && product.weight > 0 && product.purchase_price_visible != null
-                  ? product.purchase_price_visible / product.weight
-                  : null
-              )
+              const itemMeta = [
+                purityFromMetal(product?.metal),
+                product?.sku,
+              ].filter((value): value is string => Boolean(value)).join(" · ")
+              const costPerGram = i.weight > 0 ? i.cost / i.weight : null
               
               const marketRate = isScrap ? scrapRateOf(i.metal ?? "") : 0
               const offMarket = isScrap && marketRate > 0 && Math.abs((i.price_per_gram ?? 0) - marketRate) / marketRate > 0.15
@@ -292,45 +293,29 @@ export function KassaCart({
                   key={i.lineId}
                   className="my-2 flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 shadow-sm"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="line-clamp-1 text-xs font-semibold">
+                      <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground">
                         {isScrap && <Recycle className="mr-1 inline h-3 w-3 text-primary" />}
-                        {i.name}
-                      </div>
-                      <div className="font-mono text-[11px] text-muted-foreground mt-0.5">
-                        {discountVal > 0 ? (
-                          <>
-                            <span className="line-through mr-1 opacity-60 text-[10px]">{formatSom(i.price)}</span>
-                            <span className="text-primary font-semibold">{formatSom(effectiveUnitPrice)}</span>
-                          </>
-                        ) : (
-                          formatSom(i.price)
-                        )}{" "}
-                        <span className="text-[10px] opacity-70">
-                          {isScrap ? `· ${formatWeight(i.weight)} лома` : "· 1 ед."}
-                        </span>
+                        <span className="min-w-0 truncate">{i.name}</span>
+                        {itemMeta && (
+                          <span className="shrink-0">
+                            {itemMeta}
+                          </span>
+                        )}
                       </div>
                       {isAdmin && (
-                        <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold">
-                          <span className="font-sans font-medium text-muted-foreground">
-                            Себестоимость:
-                          </span>
-                          {formatSom(i.cost)}
-                        </div>
-                      )}
-                      {product?.purchase_price_visible != null && (
-                        <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm">
-                          <span className="font-sans font-medium text-muted-foreground">
-                            Цена продажи:
-                          </span>
-                          <strong className="font-mono text-foreground">
-                            {formatSom(product.purchase_price_visible)}
-                          </strong>
-                          {sellerPerGram != null && (
-                            <span className="font-mono ml-1">
-                              ({formatSom(sellerPerGram)}/г)
+                        <div className="mt-1">
+                          <div className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold">
+                            <span className="font-sans font-medium text-muted-foreground">
+                              Себестоимость:
                             </span>
+                            {formatSom(i.cost)}
+                          </div>
+                          {costPerGram !== null && (
+                            <div className="font-mono text-xs text-muted-foreground">
+                              ({formatSom(costPerGram)}/г)
+                            </div>
                           )}
                         </div>
                       )}
@@ -344,64 +329,62 @@ export function KassaCart({
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-11 w-11 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      className="h-9 w-9 shrink-0 self-start rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => removeItem(i.lineId)}
                       aria-label={`Удалить ${i.name} из чека`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-5 w-5" />
                     </Button>
                   </div>
 
                   {(isScrap || i.weight > 0) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/30 bg-muted/30 p-1.5 text-[10px]">
-                      <span className="font-medium text-muted-foreground">По граммам:</span>
-                      <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
-                        <div className="flex items-center gap-1">
-                          <Input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            inputMode="decimal"
-                            placeholder="0"
-                            value={i.weight || ""}
-                            disabled={!isScrap}
-                            onChange={(e) => changeItemWeight(i.lineId, parseFloat(e.target.value) || 0)}
-                            className="h-8 w-16 bg-background px-1 text-center font-mono text-sm"
-                            title={isScrap ? "Вес лома" : "Вес изделия берётся из карточки"}
-                          />
-                          <span className="text-[10px] text-muted-foreground">г</span>
-                        </div>
-                        <span className="text-muted-foreground">×</span>
-                        <div className="flex items-center gap-1">
-                          <Input
-                            type="number"
-                            min={0}
-                            inputMode="decimal"
-                            placeholder="0"
-                            value={i.price_per_gram || ""}
-                            onChange={(e) => changeItemPricePerGram(i.lineId, parseFloat(e.target.value) || 0)}
-                            className={cn(
-                              "h-11 w-28 bg-background px-2 text-center font-mono text-base",
-                              offMarket && "border-destructive text-destructive",
-                            )}
-                          />
-                          <span className="text-[10px] text-muted-foreground">с/г</span>
-                        </div>
+                    <div className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-x-2 gap-y-2 rounded-lg border border-border/30 bg-muted/30 p-1.5 text-[10px]">
+                      <span className="font-medium text-muted-foreground">
+                        Цена продажи:
+                      </span>
+                      <Input
+                        type="number"
+                        min={0}
+                        step={1}
+                        inputMode="numeric"
+                        aria-label={`Цена продажи ${i.name}`}
+                        value={totalPriceInputs[i.lineId] ?? String(i.price)}
+                        onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
+                        onBlur={() => clearTotalPriceInput(i.lineId)}
+                        className="h-11 w-full bg-background px-2 text-center font-mono text-base font-semibold text-primary"
+                      />
+                      <span className="text-[10px] font-medium text-muted-foreground">с</span>
+                      <div className="flex min-w-0 items-center gap-1">
                         <Input
                           type="number"
                           min={0}
-                          step={1}
-                          inputMode="numeric"
-                          aria-label={`Цена изделия ${i.name}`}
-                          value={totalPriceInputs[i.lineId] ?? String(i.price)}
-                          onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
-                          onBlur={() => clearTotalPriceInput(i.lineId)}
-                          className="h-11 w-28 bg-background px-2 text-center font-mono text-base font-semibold text-primary"
+                          step="0.01"
+                          inputMode="decimal"
+                          placeholder="0"
+                          value={i.weight || ""}
+                          disabled={!isScrap}
+                          onChange={(e) => changeItemWeight(i.lineId, parseFloat(e.target.value) || 0)}
+                          className="h-8 w-16 bg-background px-1 text-center font-mono text-sm"
+                          title={isScrap ? "Вес лома" : "Вес изделия берётся из карточки"}
                         />
-                        <span className="shrink-0 text-[10px] font-medium text-muted-foreground">с</span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">г</span>
+                        <span className="text-muted-foreground">×</span>
                       </div>
+                      <Input
+                        type="number"
+                        min={0}
+                        inputMode="decimal"
+                        placeholder="0"
+                        value={i.price_per_gram || ""}
+                        onChange={(e) => changeItemPricePerGram(i.lineId, parseFloat(e.target.value) || 0)}
+                        className={cn(
+                          "h-11 w-full bg-background px-2 text-center font-mono text-base",
+                          offMarket && "border-destructive text-destructive",
+                        )}
+                      />
+                      <span className="shrink-0 text-[10px] text-muted-foreground">с/г</span>
                       {isScrap && marketRate > 0 && (
-                        <span className="w-full text-[9px] text-muted-foreground">
+                        <span className="col-span-full text-[9px] text-muted-foreground">
                           курс магазина {formatSom(marketRate)}/г
                           {offMarket ? " — цена сильно отличается" : ""}
                         </span>
@@ -424,7 +407,7 @@ export function KassaCart({
               aria-expanded={isAdditionalOpen}
               aria-label={isAdditionalOpen ? "Свернуть дополнительные настройки" : "Развернуть дополнительные настройки"}
             >
-              <span className="text-xs font-semibold text-foreground">Дополнительно</span>
+              <span className="text-sm font-semibold text-foreground">Дополнительно</span>
               <ChevronDown
                 className={cn(
                   "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
@@ -469,19 +452,19 @@ export function KassaCart({
 
             {isCustomerOpen && (
               <div className="space-y-2 border-t border-border/40 p-2.5 pt-2">
-                <div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div className="relative" ref={autocompleteRef}>
-                    <User className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground z-10" />
+                    <User className="absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Имя клиента"
                       value={customerName}
                       onChange={(e) => { setCustomerId(null); setCustomerName(e.target.value); setShowSuggestions(true) }}
                       onFocus={() => setShowSuggestions(true)}
-                      className="h-8 pl-8 text-xs bg-background"
+                      className="h-11 bg-background pl-9 text-sm sm:h-9 sm:text-xs"
                       autoComplete="off"
                     />
                     {showSuggestions && (
-                      <div className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-card shadow-xl">
+                      <div className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-border bg-card shadow-lg">
                         {filteredCustomers.length > 0 ? filteredCustomers.map((c) => (
                           <button
                             key={c.id}
@@ -500,7 +483,7 @@ export function KassaCart({
                             )}
                           </button>
                         )) : (
-                          <div className="px-3 py-2 text-[11px] text-muted-foreground">
+                          <div role="status" aria-live="polite" className="border-t border-border/40 bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground">
                             {customerName.trim() || customerPhone.trim()
                               ? "Клиент не найден. Проверьте имя или телефон."
                               : customers.length > 0
@@ -511,8 +494,8 @@ export function KassaCart({
                       </div>
                     )}
                     {selectedCustomer && !showSuggestions && (selectedCustomer.purchase_count ?? 0) > 0 && (
-                      <div className="absolute left-0 right-0 top-full z-40 mt-1 flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5">
-                        <span className="text-[10px] text-primary font-medium">
+                      <div className="mt-1 flex items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5">
+                        <span className="text-[10px] font-medium text-primary">
                           {selectedCustomer.purchase_count} покупок в истории
                         </span>
                         {(selectedCustomer.is_blacklisted) && (
@@ -522,13 +505,13 @@ export function KassaCart({
                     )}
                   </div>
                   <div className="relative">
-                    <Phone className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input 
                       placeholder="Телефон" 
                       value={customerPhone} 
                       onChange={(e) => { setCustomerId(null); setCustomerPhone(e.target.value); setShowSuggestions(true) }}
                       onFocus={() => setShowSuggestions(true)}
-                      className="h-8 pl-8 text-xs bg-background" 
+                      className="h-11 bg-background pl-9 text-sm sm:h-9 sm:text-xs"
                     />
                   </div>
                 </div>
@@ -765,7 +748,7 @@ export function KassaCart({
             disabled={cart.length === 0 || submitting} 
             onClick={submit}
           >
-            {submitting ? "Оформить..." : `Оформить · ${formatSom(total)}`}
+            {submitting ? "Продаём..." : `Продать · ${formatSom(total)}`}
           </Button>
         </div>
       </div>

@@ -47,9 +47,25 @@ function ProductRow({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-pressed={isInCart}
+      aria-label={isInCart ? `Убрать ${p.name} из чека` : `Добавить ${p.name} в чек`}
+      title={isInCart ? "В чеке · нажмите, чтобы убрать" : "Нажмите, чтобы добавить в чек"}
+      onClick={() => onToggleCart(p)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          onToggleCart(p)
+        }
+      }}
       className={cn(
-        "flex flex-col min-w-0 gap-2.5 rounded-xl border bg-card p-3 shadow-sm transition-colors hover:border-primary/60 sm:p-3.5",
-        isLoss ? "border-destructive/40 bg-destructive/5" : "border-border/60"
+        "group flex min-w-0 cursor-pointer select-none flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-sm transition-all hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.995] sm:p-3.5",
+        isInCart
+          ? "border-primary/20 bg-primary/5"
+          : isLoss
+            ? "border-destructive/40 bg-destructive/5"
+            : "border-border/60"
       )}
     >
       <div className="flex min-w-0 items-start justify-between gap-2.5">
@@ -79,27 +95,21 @@ function ProductRow({
           </div>
         </div>
 
-        {/* Компактная интерактивная кнопка добавления / удаления из чека */}
-        <Button
-          type="button"
-          size="sm"
-          variant={isInCart ? "default" : "outline"}
-          onClick={() => onToggleCart(p)}
+        {/* Индикатор действия; кликается вся карточка */}
+        <span
           className={cn(
-            "h-7 shrink-0 rounded-lg px-2 text-xs font-medium transition-all active:scale-95 sm:h-8 sm:px-2.5",
+            "flex h-7 shrink-0 items-center rounded-lg border px-2 text-xs font-medium transition-all sm:h-8 sm:px-2.5",
             isInCart
-              ? "bg-primary text-primary-foreground border-primary hover:bg-destructive hover:text-destructive-foreground hover:border-destructive shadow-sm group/btn"
-              : "border-primary/40 text-primary hover:bg-primary hover:text-primary-foreground"
+              ? "border-primary bg-primary text-primary-foreground shadow-sm group-hover:border-destructive group-hover:bg-destructive group-hover:text-destructive-foreground"
+              : "border-primary/40 text-primary group-hover:bg-primary group-hover:text-primary-foreground"
           )}
-          title={isInCart ? "В чеке · Нажмите, чтобы убрать" : "Добавить в чек"}
-          aria-label={isInCart ? `Убрать ${p.name} из чека` : `Добавить ${p.name} в чек`}
         >
           {isInCart ? (
             <span className="flex items-center gap-1 font-mono text-[11px] font-semibold">
-              <Check className="h-3.5 w-3.5 group-hover/btn:hidden" />
-              <X className="h-3.5 w-3.5 hidden group-hover/btn:inline" />
-              <span className="group-hover/btn:hidden">В чеке</span>
-              <span className="hidden group-hover/btn:inline">Убрать</span>
+              <Check className="h-3.5 w-3.5 group-hover:hidden" />
+              <X className="hidden h-3.5 w-3.5 group-hover:inline" />
+              <span className="group-hover:hidden">В чеке</span>
+              <span className="hidden group-hover:inline">Убрать</span>
             </span>
           ) : (
             <span className="flex items-center gap-1 text-[11px]">
@@ -107,7 +117,7 @@ function ProductRow({
               <span>В чек</span>
             </span>
           )}
-        </Button>
+        </span>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs border-t border-border/50 pt-2">
@@ -170,6 +180,8 @@ export function KassaSearch({
 
   const handleToggle = onToggleCart || addToCart
   const visibleResults = filterProductsByQrIdentity(results, scannedQrIdentity)
+  const hasSelectedResults = visibleResults.some((product) => qtyInCart(product.id) > 0)
+  const shouldShowResults = isSearching || hasSelectedResults
   const handleQueryChange = (value: string) => {
     setScannedQrIdentity(null)
     setQuery(value)
@@ -198,15 +210,15 @@ export function KassaSearch({
 
       {/* Основной список результатов */}
       <div className="relative w-full">
-        {query.trim().length === 0 && (
+        {query.trim().length === 0 && !hasSelectedResults && (
           <div className="rounded-xl border border-dashed border-border/60 py-8 text-center bg-card/30">
             <PackageSearch className="mx-auto h-7 w-7 text-muted-foreground/40 mb-1.5" />
             <p className="text-xs text-muted-foreground">Введите артикул или название товара</p>
           </div>
         )}
 
-        {isSearching && (
-          !isSearchReady(debounced, minQuery) ? null : visibleResults.length === 0 ? (
+        {shouldShowResults && (
+          !isSearchReady(debounced, minQuery) && !hasSelectedResults ? null : visibleResults.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border/80 py-8 text-center bg-card/30">
               <p className="text-xs font-medium text-muted-foreground">Ничего не найдено</p>
             </div>
@@ -230,7 +242,7 @@ export function KassaSearch({
               {visible < visibleResults.length && (
                 <Button
                   variant="ghost"
-                  onClick={() => setVisible((v) => Math.min(v + pageSize, results.length))}
+                  onClick={() => setVisible((v) => Math.min(v + pageSize, visibleResults.length))}
                   className="w-full text-xs text-muted-foreground mt-1"
                 >
                   Показать ещё
