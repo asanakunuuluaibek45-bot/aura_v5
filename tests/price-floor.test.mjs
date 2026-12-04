@@ -39,6 +39,10 @@ test("the setting is admin-only, bounded in storage, and cached for offline chec
 test("RPC records discounts and price violations without rejecting a below-floor sale", () => {
   assert.match(migration, /v_discount_total := v_discount_total \+ \(v_original_price - v_price\)/)
   assert.match(migration, /v_total := greatest\(0, v_subtotal - v_discount_total - v_bonus_used\)/)
+  assert.match(migration, /v_declaration_block := substring\(/)
+  assert.match(migration, /v_price_below_min_flag\[\[:space:\]\]\+boolean/)
+  assert.match(migration, /client_op_id, credit_balance/)
+  assert.match(migration, /client_op_id\\n'\s*\|\| E'  \) VALUES \('/)
   assert.match(migration, /price_below_min_flag\\n'\s*\|\| E'  \) VALUES \('/)
   assert.match(migration, /v_price_below_min_flag\\n'\s*\|\| E'  \);/)
   assert.match(migration, /v_price_below_min_flag := true/)
