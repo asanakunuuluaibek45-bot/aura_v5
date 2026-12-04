@@ -91,13 +91,15 @@ test("malformed local registry entries are discarded", () => {
   }), { "12": ["RY00042"] })
 })
 
-test("online QR scans consult the exact receipt cache before the server", () => {
+test("online QR scans check the exact receipt cache and server in parallel", () => {
   const source = readFileSync(new URL("../lib/qr-origin-registry.ts", import.meta.url), "utf8")
   const localDatabase = readFileSync(new URL("../lib/local-db/db.ts", import.meta.url), "utf8")
   assert.match(localDatabase, /const DB_VERSION = 6/)
   assert.match(localDatabase, /indexNames\.contains\('sku'\)[\s\S]*?createIndex\('sku', 'sku'\)/)
   assert.match(
     source,
-    /canUseReceivedQrCache\(shopId, shopSeqId, sku\)[\s\S]*?return \{ ok: true, shopSeqId, shopName: null \}[\s\S]*?if \(typeof navigator !== "undefined" && navigator\.onLine\)/,
+    /const serverCheckPromise[\s\S]*?checkQrShop\(shopSeqId, sku\)\.catch\(\(\) => null\)[\s\S]*?const cacheCheckPromise[\s\S]*?canUseReceivedQrCache\(shopId, shopSeqId, sku\)[\s\S]*?Promise\.all\(\[serverCheckPromise, cacheCheckPromise\]\)/,
   )
+  assert.match(source, /serverCheck\.reason === "foreign_shop"[\s\S]*?serverCheck\.reason === "unauthorized"/)
+  assert.match(source, /if \(cachedMatch\) return \{ ok: true, shopSeqId, shopName: null \}/)
 })

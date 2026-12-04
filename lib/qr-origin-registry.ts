@@ -65,9 +65,9 @@ async function canUseReceivedQrCache(
 }
 
 /**
- * Own labels use the local shop number. A received foreign label uses its
- * locally recorded receipt and exact in-stock SKU first; a server check covers
- * devices without that receipt cache.
+ * Own labels use the local shop number. For a received label, check the exact
+ * local receipt and the authenticated server in parallel; the server's explicit
+ * foreign-shop result always wins over a stale local receipt.
  */
 export async function validateQrIdentity(
   requestedShopId: string | null,
@@ -93,17 +93,24 @@ export async function validateQrIdentity(
     }
   }
 
-  if (shopId && await canUseReceivedQrCache(shopId, shopSeqId, sku)) {
-    return { ok: true, shopSeqId, shopName: null }
-  }
+  const serverCheckPromise: Promise<QrShopCheck | null> =
+    typeof navigator !== "undefined" && navigator.onLine
+      ? checkQrShop(shopSeqId, sku).catch(() => null)
+      : Promise.resolve(null)
+  const cacheCheckPromise = shopId
+    ? canUseReceivedQrCache(shopId, shopSeqId, sku)
+    : Promise.resolve(false)
+  const [serverCheck, cachedMatch] = await Promise.all([serverCheckPromise, cacheCheckPromise])
 
-  if (typeof navigator !== "undefined" && navigator.onLine) {
-    try {
-      return await checkQrShop(shopSeqId, sku)
-    } catch {
-      // If the authenticated server check fails, fail closed.
-    }
+  if (serverCheck?.ok) return serverCheck
+  if (
+    serverCheck
+    && (serverCheck.reason === "foreign_shop" || serverCheck.reason === "unauthorized")
+  ) {
+    return serverCheck
   }
+  if (cachedMatch) return { ok: true, shopSeqId, shopName: null }
+  if (serverCheck) return serverCheck
 
   return { ok: false, reason: "verification_failed" }
 }

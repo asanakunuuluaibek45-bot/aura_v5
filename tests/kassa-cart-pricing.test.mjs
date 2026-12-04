@@ -6,6 +6,7 @@ import { calculateGramFromTotal, calculateTotalFromGram } from "../lib/price-cal
 const cartSource = readFileSync(new URL("../components/crm/screens/kassa/kassa-cart.tsx", import.meta.url), "utf8")
 const checkoutSource = readFileSync(new URL("../components/crm/screens/kassa/index.tsx", import.meta.url), "utf8")
 const searchSource = readFileSync(new URL("../components/crm/screens/kassa/kassa-search.tsx", import.meta.url), "utf8")
+const productSearchSource = readFileSync(new URL("../components/crm/product-search.tsx", import.meta.url), "utf8")
 
 test("editing total price updates price per gram and vice versa", () => {
   assert.equal(calculateGramFromTotal(2, 17000), 8500)
@@ -50,9 +51,26 @@ test("search cards stay visible, toggle from anywhere, and highlight when select
   assert.match(checkoutSource, /const selectedProducts = products\.filter\(\(product\) => cartProductIds\.has\(product\.id\)\)/)
   assert.match(checkoutSource, /matchingProducts\.filter\(\(product\) => !cartProductIds\.has\(product\.id\)\)/)
   assert.match(searchSource, /role="button"[\s\S]*?aria-pressed=\{isInCart\}/)
-  assert.match(searchSource, /onClick=\{\(\) => onToggleCart\(p\)\}/)
+  assert.match(searchSource, /onClick=\{isScanPending \? undefined : \(\) => onToggleCart\(p\)\}/)
   assert.match(searchSource, /border-primary\/20 bg-primary\/5/)
   assert.match(searchSource, /const hasSelectedResults = visibleResults\.some/)
   assert.match(searchSource, /const shouldShowResults = isSearching \|\| hasSelectedResults/)
   assert.match(searchSource, /flex h-7 shrink-0 items-center rounded-lg border/)
+})
+
+test("QR scan shows its SKU immediately but blocks cart selection until verified", () => {
+  assert.match(
+    productSearchSource,
+    /onChange\(parsed\.sku\)[\s\S]*?onScan\?\.\(parsed\.sku, parsed\.shopSeqId, "pending"\)[\s\S]*?validateQrIdentity/,
+  )
+  assert.match(productSearchSource, /if \(!check\.ok\) \{[\s\S]*?onChange\(""\)[\s\S]*?onScan\?\.\(parsed\.sku, parsed\.shopSeqId, "rejected"\)/)
+  assert.match(productSearchSource, /if \(!isCurrentAttempt\(\)\) return/)
+  assert.match(productSearchSource, /onScan\?\.\(parsed\.sku, parsed\.shopSeqId, "failed"\)/)
+  assert.match(checkoutSource, /onImmediateSearch=\{\(sku\) => setDebounced\(sku\)\}/)
+  assert.match(searchSource, /onImmediateSearch\(sku\)/)
+  assert.match(searchSource, /scanPending && scannedQrIdentity[\s\S]*?product\.sku\?\.trim\(\)\.toLocaleUpperCase/)
+  assert.match(searchSource, /onClick=\{isScanPending \? undefined : \(\) => onToggleCart\(p\)\}/)
+  assert.match(searchSource, /aria-disabled=\{isScanPending\}/)
+  assert.match(searchSource, /Показываем товар, проверяем QR-код…/)
+  assert.match(searchSource, /QR не подтверждён: товар пока нельзя добавить/)
 })

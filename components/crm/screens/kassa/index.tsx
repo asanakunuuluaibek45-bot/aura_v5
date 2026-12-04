@@ -573,6 +573,7 @@ export function KassaScreen({
             qtyInCart={qtyInCart}
             addToCart={addToCart}
             onToggleCart={toggleCartProduct}
+            onImmediateSearch={(sku) => setDebounced(sku)}
             minQuery={MIN_QUERY}
             isAdmin={isAdmin}
           />

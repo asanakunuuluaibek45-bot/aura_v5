@@ -6,7 +6,7 @@ import { PackageSearch, Plus, Check, X } from "lucide-react"
 import { formatDate, formatSom, formatWeight } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { Product } from "@/lib/types"
-import { ProductSearch } from "@/components/crm/product-search"
+import { ProductSearch, type ProductSearchScanStatus } from "@/components/crm/product-search"
 import { filterProductsByQrIdentity, isSearchReady, type ProductQrIdentity } from "@/lib/product-search"
 
 interface KassaSearchProps {
@@ -22,6 +22,7 @@ interface KassaSearchProps {
   qtyInCart: (id: string) => number
   addToCart: (p: Product) => void
   onToggleCart?: (p: Product) => void
+  onImmediateSearch: (sku: string) => void
   minQuery: number
   isAdmin: boolean
 }
@@ -33,12 +34,14 @@ function ProductRow({
   isLoss,
   isAdmin,
   onToggleCart,
+  isScanPending,
 }: {
   p: Product
   inCart: number
   isLoss: boolean
   isAdmin: boolean
   onToggleCart: (p: Product) => void
+  isScanPending: boolean
 }) {
   const salePerGram = p.price_per_gram_sale ?? (p.weight > 0 ? p.sale_price / p.weight : null)
   const sellerPerGram = p.price_per_gram_purchase_visible ?? (p.weight > 0 && p.purchase_price_visible != null ? p.purchase_price_visible / p.weight : null)
@@ -48,19 +51,23 @@ function ProductRow({
   return (
     <div
       role="button"
-      tabIndex={0}
+      tabIndex={isScanPending ? -1 : 0}
       aria-pressed={isInCart}
+      aria-disabled={isScanPending}
       aria-label={isInCart ? `Убрать ${p.name} из чека` : `Добавить ${p.name} в чек`}
-      title={isInCart ? "В чеке · нажмите, чтобы убрать" : "Нажмите, чтобы добавить в чек"}
-      onClick={() => onToggleCart(p)}
+      title={isScanPending ? "Проверяем QR-код…" : isInCart ? "В чеке · нажмите, чтобы убрать" : "Нажмите, чтобы добавить в чек"}
+      onClick={isScanPending ? undefined : () => onToggleCart(p)}
       onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
+        if (!isScanPending && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault()
           onToggleCart(p)
         }
       }}
       className={cn(
-        "group flex min-w-0 cursor-pointer select-none flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-sm transition-all hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.995] sm:p-3.5",
+        "group flex min-w-0 select-none flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-sm transition-all sm:p-3.5",
+        isScanPending
+          ? "cursor-wait opacity-70"
+          : "cursor-pointer hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.995]",
         isInCart
           ? "border-primary/20 bg-primary/5"
           : isLoss
@@ -173,21 +180,38 @@ export function KassaSearch({
   onToggleCart,
   minQuery,
   isAdmin,
+  onImmediateSearch,
 }: KassaSearchProps) {
   const isSearching = isSearchReady(query, minQuery)
   const isTooShort = query.trim().length > 0 && query.trim().length < minQuery && !isSearchReady(query, minQuery)
   const [scannedQrIdentity, setScannedQrIdentity] = useState<ProductQrIdentity | null>(null)
+  const [scanStatus, setScanStatus] = useState<"pending" | "failed" | null>(null)
+  const scanPending = scanStatus !== null
 
   const handleToggle = onToggleCart || addToCart
-  const visibleResults = filterProductsByQrIdentity(results, scannedQrIdentity)
+  const visibleResults = scanPending && scannedQrIdentity
+    ? results.filter(
+        (product) =>
+          product.sku?.trim().toLocaleUpperCase("ru-RU")
+          === scannedQrIdentity.sku.trim().toLocaleUpperCase("ru-RU"),
+      )
+    : filterProductsByQrIdentity(results, scannedQrIdentity)
   const hasSelectedResults = visibleResults.some((product) => qtyInCart(product.id) > 0)
   const shouldShowResults = isSearching || hasSelectedResults
   const handleQueryChange = (value: string) => {
     setScannedQrIdentity(null)
+    setScanStatus(null)
     setQuery(value)
   }
-  const handleScan = (sku: string, shopSeqId: number | null) => {
+  const handleScan = (sku: string, shopSeqId: number | null, status: ProductSearchScanStatus) => {
+    if (status === "rejected") {
+      setScannedQrIdentity(null)
+      setScanStatus(null)
+      return
+    }
+    onImmediateSearch(sku)
     setScannedQrIdentity(shopSeqId === null ? null : { sku, shopSeqId })
+    setScanStatus(status === "pending" || status === "failed" ? status : null)
   }
 
   return (
@@ -210,6 +234,13 @@ export function KassaSearch({
 
       {/* Основной список результатов */}
       <div className="relative w-full">
+        {scanPending && (
+          <p className="mb-2 text-center text-xs text-muted-foreground" role="status" aria-live="polite">
+            {scanStatus === "failed"
+              ? "QR не подтверждён: товар пока нельзя добавить. Отсканируйте ещё раз."
+              : "Показываем товар, проверяем QR-код…"}
+          </p>
+        )}
         {query.trim().length === 0 && !hasSelectedResults && (
           <div className="rounded-xl border border-dashed border-border/60 py-8 text-center bg-card/30">
             <PackageSearch className="mx-auto h-7 w-7 text-muted-foreground/40 mb-1.5" />
@@ -220,7 +251,9 @@ export function KassaSearch({
         {shouldShowResults && (
           !isSearchReady(debounced, minQuery) && !hasSelectedResults ? null : visibleResults.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border/80 py-8 text-center bg-card/30">
-              <p className="text-xs font-medium text-muted-foreground">Ничего не найдено</p>
+              <p className="text-xs font-medium text-muted-foreground">
+                {scanPending ? "Ищем товар по артикулу…" : "Ничего не найдено"}
+              </p>
             </div>
           ) : (
             <div
@@ -236,6 +269,7 @@ export function KassaSearch({
                   isLoss={p.sale_price < p.purchase_price}
                   isAdmin={isAdmin}
                   onToggleCart={handleToggle}
+                  isScanPending={scanPending}
                 />
               ))}
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { Camera, Search, X } from "lucide-react"
 import { Input } from "@/components/shared/ui/input"
@@ -35,12 +35,14 @@ export function extractSearchValue(raw: string): string {
 type ProductSearchProps = {
   value: string
   onChange: (value: string) => void
-  onScan?: (sku: string, shopSeqId: number | null) => void
+  onScan?: (sku: string, shopSeqId: number | null, status: ProductSearchScanStatus) => void
   placeholder?: string
   showScanner?: boolean
   className?: string
   inputClassName?: string
 }
+
+export type ProductSearchScanStatus = "pending" | "verified" | "rejected" | "failed"
 
 export function ProductSearch({
   value,
@@ -52,18 +54,29 @@ export function ProductSearch({
   inputClassName,
 }: ProductSearchProps) {
   const [scannerOpen, setScannerOpen] = useState(false)
+  const scanAttemptRef = useRef(0)
+
+  const handleQueryChange = (nextValue: string) => {
+    scanAttemptRef.current += 1
+    onChange(nextValue)
+  }
 
   const handleScan = (raw: string) => {
     const parsed = parseQrCode(raw)
     if (!parsed.sku) return
 
-    // QR-код содержит устойчивую пару «исходный филиал + SKU».
-    // Сначала скрываем прежний результат и проверяем пару на сервере, чтобы
-    // одинаковый SKU из другого филиала не попал в чек во время проверки.
+    const attempt = ++scanAttemptRef.current
+    const isCurrentAttempt = () => scanAttemptRef.current === attempt
+
     if (parsed.shopSeqId !== null) {
-      onChange("")
+      // Show the exact-SKU result immediately; the cashier keeps it read-only
+      // until the origin check returns, then removes it if the QR is foreign.
+      onChange(parsed.sku)
+      onScan?.(parsed.sku, parsed.shopSeqId, "pending")
       validateQrIdentity(null, parsed.shopSeqId, parsed.sku)
         .then((check) => {
+          if (!isCurrentAttempt()) return
+
           if (!check.ok && check.reason === "foreign_shop") {
             const own = check.ownShopName
               ? `${check.ownShopName}, ID ${check.ownSeqId}`
@@ -72,30 +85,31 @@ export function ProductSearch({
               `Ошибка: QR-код принадлежит другому магазину (ID ${check.scannedSeqId}). Ваш магазин (${own})`,
               { duration: 6000 },
             )
-            return
-          }
-          if (!check.ok && check.reason === "verification_failed") {
+          } else if (!check.ok && check.reason === "verification_failed") {
             toast.error("Не удалось проверить QR-код после перемещения. Повторите сканирование.")
+            onScan?.(parsed.sku, parsed.shopSeqId, "failed")
             return
-          }
-          if (!check.ok && check.reason === "unauthorized") {
+          } else if (!check.ok && check.reason === "unauthorized") {
             toast.error("Не удалось проверить QR-код. Войдите в систему и повторите сканирование.")
+          }
+          if (!check.ok) {
+            onChange("")
+            onScan?.(parsed.sku, parsed.shopSeqId, "rejected")
             return
           }
-          if (check.ok) {
-            onChange(parsed.sku)
-            onScan?.(parsed.sku, parsed.shopSeqId)
-          }
+          onScan?.(parsed.sku, parsed.shopSeqId, "verified")
         })
         .catch((e) => {
+          if (!isCurrentAttempt()) return
           console.error("[product-search] checkQrShop error:", e)
           toast.error("Не удалось проверить QR-код. Повторите сканирование.")
+          onScan?.(parsed.sku, parsed.shopSeqId, "failed")
         })
       return
     }
 
     onChange(parsed.sku)
-    onScan?.(parsed.sku, null)
+    onScan?.(parsed.sku, null, "verified")
   }
   const parsed = parseProductSearchQuery(value)
   const hint =
@@ -114,7 +128,7 @@ export function ProductSearch({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={value}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => handleQueryChange(event.target.value)}
             placeholder={placeholder}
             aria-label="Поиск товаров"
             className={cn("h-10 pl-9 pr-9", inputClassName)}
@@ -123,7 +137,7 @@ export function ProductSearch({
             <button
               type="button"
               aria-label="Очистить поиск"
-              onClick={() => onChange("")}
+              onClick={() => handleQueryChange("")}
               className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
