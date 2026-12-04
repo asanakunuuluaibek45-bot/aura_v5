@@ -18,6 +18,7 @@ import { PageLoader } from "@/components/shared/ui/page-loader"
 import { filterProducts, isSearchReady } from "@/lib/product-search"
 import { getClientOperationAttempt, type ClientOperationAttempt } from "@/lib/client-operation"
 import { initialReceiptType, type ReceiptType, type ReceiptTypeSetting } from "@/lib/receipt-type"
+import type { ProductSearchScanStatus } from "@/components/crm/product-search"
 
 import { KassaSearch } from "./kassa-search"
 import { KassaCart } from "./kassa-cart"
@@ -133,6 +134,12 @@ export function KassaScreen({
   const [debounced, setDebounced] = useState("")
   
   const [cart, setCart] = useState<ExtendedSaleItem[]>([])
+  const [qrValidationPending, setQrValidationPending] = useState(false)
+  const pendingQrScanRef = useRef<{
+    sku: string
+    shopSeqId: number
+    addedProductIds: Set<string>
+  } | null>(null)
   const [bonusUsed, setBonusUsed] = useState("")
   const [payment, setPayment] = useState("cash")
   const [creditDueDate, setCreditDueDate] = useState(() => dateAfterDays(30))
@@ -283,6 +290,13 @@ export function KassaScreen({
         toast.error("Этот товар уже добавлен в чек")
         return prev
       }
+      const pendingQrScan = pendingQrScanRef.current
+      if (
+        pendingQrScan
+        && p.sku?.trim().toLocaleUpperCase("ru-RU") === pendingQrScan.sku.trim().toLocaleUpperCase("ru-RU")
+      ) {
+        pendingQrScan.addedProductIds.add(p.id)
+      }
       const initialSalePrice = p.purchase_price_visible ?? p.sale_price
       if (initialSalePrice < p.purchase_price) {
         toast.warning(`«${p.name}» продаётся ниже закупочной цены`)
@@ -405,6 +419,8 @@ export function KassaScreen({
 
   const handleReset = () => {
     checkoutAttempt.current = null
+    pendingQrScanRef.current = null
+    setQrValidationPending(false)
     setCart([])
     setBonusUsed("")
     setCustomerName("")
@@ -450,7 +466,47 @@ export function KassaScreen({
   
   const hasLoss = lossAmount > 0
 
+  const handleQrScanStatus = (
+    sku: string,
+    shopSeqId: number | null,
+    status: ProductSearchScanStatus,
+  ) => {
+    if (status === "pending" && shopSeqId !== null) {
+      pendingQrScanRef.current = {
+        sku,
+        shopSeqId,
+        addedProductIds: new Set(),
+      }
+      setQrValidationPending(true)
+      return
+    }
+
+    const pending = pendingQrScanRef.current
+    const sameIdentity = pending
+      && pending.shopSeqId === shopSeqId
+      && pending.sku.trim().toLocaleUpperCase("ru-RU") === sku.trim().toLocaleUpperCase("ru-RU")
+    if (!sameIdentity) return
+
+    if (status === "failed") {
+      setQrValidationPending(true)
+      return
+    }
+
+    if (status === "rejected" || status === "cancelled") {
+      const addedProductIds = pending.addedProductIds
+      if (addedProductIds.size > 0) {
+        setCart((current) => current.filter((item) => !addedProductIds.has(item.product_id ?? "")))
+      }
+    }
+    pendingQrScanRef.current = null
+    setQrValidationPending(false)
+  }
+
   const doCheckout = async () => {
+    if (qrValidationPending) {
+      toast.error("Дождитесь проверки магазина для отсканированного QR-кода")
+      return
+    }
     if (checkoutBusy.current) return
     checkoutBusy.current = true
     setConfirmLoss(false)
@@ -505,6 +561,10 @@ export function KassaScreen({
 
   const submit = () => {
     if (cart.length === 0) return
+    if (qrValidationPending) {
+      toast.error("Нельзя завершить продажу, пока проверяется магазин по QR-коду")
+      return
+    }
     if (!receiptType) {
       toast.error("Выберите тип чека: фискальный или нефискальный")
       return
@@ -574,6 +634,7 @@ export function KassaScreen({
             addToCart={addToCart}
             onToggleCart={toggleCartProduct}
             onImmediateSearch={(sku) => setDebounced(sku)}
+            onQrScanStatus={handleQrScanStatus}
             minQuery={MIN_QUERY}
             isAdmin={isAdmin}
           />
@@ -623,6 +684,7 @@ export function KassaScreen({
             total={total}
             bonusEarned={bonusEarned}
             submitting={submitting}
+            qrValidationPending={qrValidationPending}
             submit={submit}
             handleReset={handleReset}
           />

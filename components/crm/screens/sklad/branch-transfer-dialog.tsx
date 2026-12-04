@@ -414,7 +414,7 @@ export function BranchTransferDialog({
         } else if (mode === "receive") {
           receiveRequestIdRef.current ??= makeRequestId()
           const receivedProductIds = scannedProducts.map((product) => product.id)
-          const receivedQrIdentities = scannedProducts
+          const scannedQrIdentities = scannedProducts
             .filter((product): product is ScannedProduct & { qrShopSeqId: number } => product.qrShopSeqId !== null)
             .map((product) => ({ shopSeqId: product.qrShopSeqId, sku: product.sku }))
           await receiveBranchTransferItems(
@@ -423,13 +423,27 @@ export function BranchTransferDialog({
             receiveRequestIdRef.current,
             reason.trim(),
           )
-          await rememberReceivedQrIdentities(activeShopId, receivedQrIdentities)
           receiveRequestIdRef.current = null
+          let receivedProducts: Product[] = []
           try {
-            const receivedProducts = await getProductsByIds(receivedProductIds)
+            receivedProducts = await getProductsByIds(receivedProductIds)
             receivedProducts.forEach((product) => onProductSaved?.(product))
           } catch (error) {
             console.warn("[branch-transfer] received products could not refresh local cache:", error)
+          }
+          const refreshedQrIdentities = receivedProducts
+            .filter(
+              (product): product is Product & { shop_seq_id: number; sku: string } =>
+                product.shop_seq_id != null && typeof product.sku === "string" && product.sku.length > 0,
+            )
+            .map((product) => ({ shopSeqId: product.shop_seq_id, sku: product.sku }))
+          try {
+            await rememberReceivedQrIdentities(
+              activeShopId,
+              refreshedQrIdentities.length > 0 ? refreshedQrIdentities : scannedQrIdentities,
+            )
+          } catch (error) {
+            console.warn("[branch-transfer] received QR identity could not be cached locally:", error)
           }
           setScannedProducts([])
           selectedProductIdsRef.current.clear()

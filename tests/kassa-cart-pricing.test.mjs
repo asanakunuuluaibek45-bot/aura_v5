@@ -51,14 +51,14 @@ test("search cards stay visible, toggle from anywhere, and highlight when select
   assert.match(checkoutSource, /const selectedProducts = products\.filter\(\(product\) => cartProductIds\.has\(product\.id\)\)/)
   assert.match(checkoutSource, /matchingProducts\.filter\(\(product\) => !cartProductIds\.has\(product\.id\)\)/)
   assert.match(searchSource, /role="button"[\s\S]*?aria-pressed=\{isInCart\}/)
-  assert.match(searchSource, /onClick=\{scanBlocksAction \? undefined : \(\) => onToggleCart\(p\)\}/)
+  assert.match(searchSource, /onClick=\{\(\) => onToggleCart\(p\)\}/)
   assert.match(searchSource, /border-primary\/20 bg-primary\/5/)
   assert.match(searchSource, /const hasSelectedResults = visibleResults\.some/)
   assert.match(searchSource, /const shouldShowResults = isSearching \|\| hasSelectedResults/)
   assert.match(searchSource, /flex h-7 shrink-0 items-center rounded-lg border/)
 })
 
-test("QR scan shows its SKU immediately but blocks cart selection until verified", () => {
+test("QR scan allows adding immediately but prevents checkout until verified", () => {
   assert.match(
     productSearchSource,
     /onChange\(parsed\.sku\)[\s\S]*?onScan\?\.\(parsed\.sku, parsed\.shopSeqId, "pending"\)[\s\S]*?validateQrIdentity/,
@@ -69,8 +69,11 @@ test("QR scan shows its SKU immediately but blocks cart selection until verified
   assert.match(checkoutSource, /onImmediateSearch=\{\(sku\) => setDebounced\(sku\)\}/)
   assert.match(searchSource, /onImmediateSearch\(sku\)/)
   assert.match(searchSource, /scanPending && scannedQrIdentity[\s\S]*?product\.sku\?\.trim\(\)\.toLocaleUpperCase/)
-  assert.match(searchSource, /onClick=\{scanBlocksAction \? undefined : \(\) => onToggleCart\(p\)\}/)
-  assert.match(searchSource, /aria-disabled=\{scanBlocksAction\}/)
+  assert.match(searchSource, /onClick=\{\(\) => onToggleCart\(p\)\}/)
+  assert.match(checkoutSource, /if \(qrValidationPending\)[\s\S]*?Нельзя завершить продажу/)
+  assert.match(checkoutSource, /if \(qrValidationPending\)[\s\S]*?Дождитесь проверки магазина/)
+  assert.match(cartSource, /disabled=\{cart\.length === 0 \|\| submitting \|\| qrValidationPending\}/)
+  assert.match(cartSource, /Товар можно добавить в чек, но продажа станет доступна после проверки QR-кода/)
   assert.match(searchSource, /Товар найден по артикулу, проверяем ID магазина…/)
   assert.match(searchSource, /Не удалось проверить ID магазина\. Пересканируйте QR\./)
 })

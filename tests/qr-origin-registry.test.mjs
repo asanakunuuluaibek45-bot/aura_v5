@@ -86,7 +86,28 @@ test("cache refuses ambiguous received SKUs without origin metadata", () => {
 
 test("an exact active local QR product is accepted without a transfer receipt", () => {
   assert.equal(hasExactCurrentShopQrProduct([product()], "destination-shop", 12, "ry00042"), true)
+  assert.equal(hasExactCurrentShopQrProduct(
+    [product({ shop_seq_id: null })],
+    "destination-shop",
+    12,
+    "RY00042",
+  ), true)
   assert.equal(hasExactCurrentShopQrProduct([product()], "destination-shop", 18, "RY00042"), false)
+  assert.equal(hasExactCurrentShopQrProduct(
+    [product({ shop_id: "destination-shop", shop_seq_id: null })],
+    "destination-shop",
+    12,
+    "RY00042",
+  ), false)
+  assert.equal(hasExactCurrentShopQrProduct(
+    [
+      product({ id: "first", shop_seq_id: null }),
+      product({ id: "second", shop_seq_id: null }),
+    ],
+    "destination-shop",
+    12,
+    "RY00042",
+  ), false)
   assert.equal(hasExactCurrentShopQrProduct(
     [product({ status: "sold" })],
     "destination-shop",

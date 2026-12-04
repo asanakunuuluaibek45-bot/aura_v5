@@ -42,7 +42,7 @@ type ProductSearchProps = {
   inputClassName?: string
 }
 
-export type ProductSearchScanStatus = "pending" | "verified" | "rejected" | "failed"
+export type ProductSearchScanStatus = "pending" | "verified" | "rejected" | "failed" | "cancelled"
 
 export function ProductSearch({
   value,
@@ -55,8 +55,17 @@ export function ProductSearch({
 }: ProductSearchProps) {
   const [scannerOpen, setScannerOpen] = useState(false)
   const scanAttemptRef = useRef(0)
+  const pendingValidationRef = useRef<{ sku: string; shopSeqId: number } | null>(null)
+
+  const cancelPendingValidation = () => {
+    const pending = pendingValidationRef.current
+    if (!pending) return
+    pendingValidationRef.current = null
+    onScan?.(pending.sku, pending.shopSeqId, "cancelled")
+  }
 
   const handleQueryChange = (nextValue: string) => {
+    cancelPendingValidation()
     scanAttemptRef.current += 1
     onChange(nextValue)
   }
@@ -65,13 +74,15 @@ export function ProductSearch({
     const parsed = parseQrCode(raw)
     if (!parsed.sku) return
 
+    cancelPendingValidation()
     const attempt = ++scanAttemptRef.current
     const isCurrentAttempt = () => scanAttemptRef.current === attempt
 
     if (parsed.shopSeqId !== null) {
-      // Show the exact-SKU result immediately; the cashier keeps it read-only
-      // until the origin check returns, then removes it if the QR is foreign.
+      // Show the exact-SKU result immediately; checkout remains blocked until
+      // the origin check returns, while the cashier may build the receipt.
       onChange(parsed.sku)
+      pendingValidationRef.current = { sku: parsed.sku, shopSeqId: parsed.shopSeqId }
       onScan?.(parsed.sku, parsed.shopSeqId, "pending")
       validateQrIdentity(null, parsed.shopSeqId, parsed.sku)
         .then((check) => {
@@ -93,10 +104,12 @@ export function ProductSearch({
             toast.error("Не удалось проверить QR-код. Войдите в систему и повторите сканирование.")
           }
           if (!check.ok) {
+            pendingValidationRef.current = null
             onChange("")
             onScan?.(parsed.sku, parsed.shopSeqId, "rejected")
             return
           }
+          pendingValidationRef.current = null
           onScan?.(parsed.sku, parsed.shopSeqId, "verified")
         })
         .catch((e) => {

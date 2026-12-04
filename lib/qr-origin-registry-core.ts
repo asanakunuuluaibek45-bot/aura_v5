@@ -87,13 +87,21 @@ export function hasExactCurrentShopQrProduct(
   skuValue: string,
 ): boolean {
   const sku = normalizeSku(skuValue)
-  return products.some((product) =>
+  const matchingStock = products.filter((product) =>
     !product.deleted_at &&
     (product.current_location_shop_id ?? product.shop_id) === shopId &&
     normalizeSku(product.sku) === sku &&
-    (product.status === "in_stock" || product.status === "reserved") &&
-    product.shop_seq_id === shopSeqId,
+    (product.status === "in_stock" || product.status === "reserved"),
   )
+  return matchingStock.some((product) => product.shop_seq_id === shopSeqId) ||
+    // Legacy/offline product rows may not carry the source shop's virtual
+    // seq_id. A unique item physically received from another shop is still
+    // the exact local stock record for this SKU and can be verified offline.
+    (matchingStock.length === 1
+      && matchingStock[0].shop_seq_id == null
+      && Boolean(matchingStock[0].shop_id)
+      && matchingStock[0].shop_id !== shopId
+      && shopSeqId > 0)
 }
 
 export function canAcceptReceivedQrFromCache(

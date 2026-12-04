@@ -147,7 +147,7 @@ test("branch transfer manual search supports names and exact gram weights on mob
   assert.match(transfer, /resolveBranchTransferScan\(/)
   assert.match(transfer, /whitespace-normal break-words/)
   assert.match(inventory, /<BranchTransferDialog[\s\S]*?onProductSaved=\{onProductSaved\}/)
-  assert.match(transfer, /rememberReceivedQrIdentities\(activeShopId, receivedQrIdentities\)/)
+  assert.match(transfer, /rememberReceivedQrIdentities\([\s\S]*?activeShopId,[\s\S]*?refreshedQrIdentities\.length > 0 \? refreshedQrIdentities : scannedQrIdentities/)
   assert.match(transfer, /getProductsByIds\(receivedProductIds\)/)
   assert.match(productsAction, /"current_location_shop_id"/)
   assert.match(productsAction, /export async function getProductsByIds/)

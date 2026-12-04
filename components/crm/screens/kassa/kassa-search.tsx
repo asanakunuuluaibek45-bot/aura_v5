@@ -23,6 +23,7 @@ interface KassaSearchProps {
   addToCart: (p: Product) => void
   onToggleCart?: (p: Product) => void
   onImmediateSearch: (sku: string) => void
+  onQrScanStatus: (sku: string, shopSeqId: number | null, status: ProductSearchScanStatus) => void
   minQuery: number
   isAdmin: boolean
 }
@@ -34,41 +35,34 @@ function ProductRow({
   isLoss,
   isAdmin,
   onToggleCart,
-  isScanPending,
 }: {
   p: Product
   inCart: number
   isLoss: boolean
   isAdmin: boolean
   onToggleCart: (p: Product) => void
-  isScanPending: boolean
 }) {
   const salePerGram = p.price_per_gram_sale ?? (p.weight > 0 ? p.sale_price / p.weight : null)
   const sellerPerGram = p.price_per_gram_purchase_visible ?? (p.weight > 0 && p.purchase_price_visible != null ? p.purchase_price_visible / p.weight : null)
   const purchasePerGram = p.price_per_gram_purchase ?? (p.weight > 0 ? p.purchase_price / p.weight : null)
   const isInCart = inCart > 0
-  const scanBlocksAction = isScanPending && !isInCart
-
   return (
     <div
       role="button"
-      tabIndex={scanBlocksAction ? -1 : 0}
+      tabIndex={0}
       aria-pressed={isInCart}
-      aria-disabled={scanBlocksAction}
       aria-label={isInCart ? `Убрать ${p.name} из чека` : `Добавить ${p.name} в чек`}
-      title={scanBlocksAction ? "Проверяем QR-код…" : isInCart ? "В чеке · нажмите, чтобы убрать" : "Нажмите, чтобы добавить в чек"}
-      onClick={scanBlocksAction ? undefined : () => onToggleCart(p)}
+      title={isInCart ? "В чеке · нажмите, чтобы убрать" : "Нажмите, чтобы добавить в чек"}
+      onClick={() => onToggleCart(p)}
       onKeyDown={(event) => {
-        if (!scanBlocksAction && (event.key === "Enter" || event.key === " ")) {
+        if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
           onToggleCart(p)
         }
       }}
       className={cn(
         "group flex min-w-0 select-none flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-sm transition-all sm:p-3.5",
-        scanBlocksAction
-          ? "cursor-wait opacity-70"
-          : "cursor-pointer hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.995]",
+        "cursor-pointer hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 active:scale-[0.995]",
         isInCart
           ? "border-primary/20 bg-primary/5"
           : isLoss
@@ -182,6 +176,7 @@ export function KassaSearch({
   minQuery,
   isAdmin,
   onImmediateSearch,
+  onQrScanStatus,
 }: KassaSearchProps) {
   const isSearching = isSearchReady(query, minQuery)
   const isTooShort = query.trim().length > 0 && query.trim().length < minQuery && !isSearchReady(query, minQuery)
@@ -205,7 +200,8 @@ export function KassaSearch({
     setQuery(value)
   }
   const handleScan = (sku: string, shopSeqId: number | null, status: ProductSearchScanStatus) => {
-    if (status === "rejected") {
+    onQrScanStatus(sku, shopSeqId, status)
+    if (status === "rejected" || status === "cancelled") {
       setScannedQrIdentity(null)
       setScanStatus(null)
       return
@@ -270,7 +266,6 @@ export function KassaSearch({
                   isLoss={p.sale_price < p.purchase_price}
                   isAdmin={isAdmin}
                   onToggleCart={handleToggle}
-                  isScanPending={scanPending}
                 />
               ))}
 
