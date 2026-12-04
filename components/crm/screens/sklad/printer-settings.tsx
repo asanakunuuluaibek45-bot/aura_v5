@@ -81,7 +81,7 @@ export function PrinterSettings({ connection }: { connection: PrinterConnectionS
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[440px]">
+        <DialogContent className="gap-0 p-0 sm:max-w-[440px]">
           <DialogHeader className="border-b bg-muted/20 px-5 py-4 pr-12">
             <DialogTitle className="flex items-center gap-2 text-base">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">

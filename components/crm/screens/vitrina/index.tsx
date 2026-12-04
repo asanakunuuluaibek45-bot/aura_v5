@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation"
 import { ProductSearch } from "@/components/crm/product-search"
 import { filterProducts } from "@/lib/product-search"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { useConfirm } from "@/hooks/use-confirm"
 
 const PAGE_SIZE = 40
 
@@ -51,6 +52,7 @@ export function VitrinaScreen({
   canManagePublicStorefront: boolean
 }) {
   const router = useRouter()
+  const { confirm, dialog } = useConfirm()
   const [, startTransition] = useTransition()
   const [selected, setSelected] = useState<Product | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
@@ -85,13 +87,14 @@ export function VitrinaScreen({
 
   const handleTogglePublicStorefront = async (enabled: boolean) => {
     if (enabled === storefrontVisible || visibilityPending) return
-    if (
-      !enabled &&
-      !window.confirm(
-        "Отключить публичную витрину? Магазин исчезнет из каталога GOLDUCHET, а публичные страницы и QR-ссылки перестанут открываться. Товары не удалятся.",
-      )
-    ) {
-      return
+    if (!enabled) {
+      const message =
+        "Отключить публичную витрину? Магазин исчезнет из каталога GOLDUCHET, а публичные страницы и QR-ссылки перестанут открываться. Товары не удалятся."
+      if (!(await confirm({
+        title: "Отключить публичную витрину?",
+        description: message,
+        confirmText: "Отключить",
+      }))) return
     }
 
     setVisibilityPending(true)
@@ -161,6 +164,7 @@ export function VitrinaScreen({
 
   return (
     <div>
+      {dialog}
       <div className="mb-5 flex flex-col gap-3">
         <div>
           <h1 className="font-serif text-2xl">Витрина</h1>

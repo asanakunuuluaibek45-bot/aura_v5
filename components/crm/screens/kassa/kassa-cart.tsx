@@ -257,8 +257,8 @@ export function KassaCart({
       </div>
 
       <div className="flex min-h-0 flex-col">
-        {hasLoss && (
-          <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs font-semibold text-destructive">
+        {isAdmin && hasLoss && (
+          <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl border border-warning bg-warning/10 p-3 text-xs font-semibold text-warning-foreground">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <span>⚠️ Товар продаётся в убыток! Убыток: −{formatSom(lossAmount)}</span>
@@ -281,6 +281,9 @@ export function KassaCart({
               const itemLoss = !isScrap && effectiveUnitPrice < i.cost
               
               const product = productsMap.get(i.product_id!)  
+              const minimumSellerPrice = !isScrap ? product?.purchase_price_visible : null
+              const belowMinimumSellerPrice =
+                minimumSellerPrice != null && effectiveUnitPrice < minimumSellerPrice
               const itemMeta = [
                 purityFromMetal(product?.metal),
                 product?.sku,
@@ -293,7 +296,14 @@ export function KassaCart({
               return (
                 <div
                   key={i.lineId}
-                  className="my-2 flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 shadow-sm"
+                  className={cn(
+                    "my-2 flex flex-col gap-2 rounded-xl border bg-card p-3 shadow-sm",
+                    isAdmin && itemLoss
+                      ? "border-warning bg-warning/10 text-warning-foreground"
+                      : belowMinimumSellerPrice
+                        ? "border-destructive"
+                        : "border-border",
+                  )}
                 >
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
@@ -306,6 +316,11 @@ export function KassaCart({
                           </span>
                         )}
                       </div>
+                      {belowMinimumSellerPrice && minimumSellerPrice != null && !(isScrap || i.weight > 0) && (
+                        <div className="mt-1 text-xs font-medium text-destructive">
+                          Цена: {formatSom(effectiveUnitPrice)} · Мин. цена: {formatSom(minimumSellerPrice)}
+                        </div>
+                      )}
                       {isAdmin && (
                         <div className="mt-1">
                           <div className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sm font-semibold">
@@ -322,7 +337,7 @@ export function KassaCart({
                         </div>
                       )}
                       {isAdmin && itemLoss && (
-                        <div className="font-mono text-[10px] font-semibold text-destructive mt-0.5">
+                        <div className="mt-0.5 font-mono text-[10px] font-semibold text-warning-foreground">
                           убыток −{formatSom(i.cost - effectiveUnitPrice)}
                         </div>
                       )}
@@ -353,8 +368,16 @@ export function KassaCart({
                         value={totalPriceInputs[i.lineId] ?? String(i.price)}
                         onChange={(event) => handleTotalPriceChange(i.lineId, event.target.value)}
                         onBlur={() => clearTotalPriceInput(i.lineId)}
-                        className="h-11 w-full bg-background px-2 text-center font-mono text-base font-semibold text-primary"
+                        className={cn(
+                          "h-11 w-full bg-background px-2 text-center font-mono text-base font-semibold text-foreground",
+                          belowMinimumSellerPrice && "border-destructive text-destructive",
+                        )}
                       />
+                      {belowMinimumSellerPrice && minimumSellerPrice != null && (
+                        <span className="col-span-full text-xs font-medium text-destructive">
+                          Мин. цена: {formatSom(minimumSellerPrice)}
+                        </span>
+                      )}
                       <span className="text-[10px] font-medium text-muted-foreground">с</span>
                       <div className="flex min-w-0 items-center gap-1">
                         <Input

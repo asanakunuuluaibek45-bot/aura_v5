@@ -7,6 +7,7 @@ import { reviewBranchCreationRequest, type BranchCreationRequestSummary } from "
 import { Badge } from "@/components/shared/ui/badge"
 import { Button } from "@/components/shared/ui/button"
 import { Card, CardContent } from "@/components/shared/ui/card"
+import { useConfirm } from "@/hooks/use-confirm"
 import { toast } from "sonner"
 
 const statusLabels: Record<BranchCreationRequestSummary["status"], string> = {
@@ -19,12 +20,17 @@ export function AdminBranchRequests({ requests }: { requests: BranchCreationRequ
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const { confirm, dialog } = useConfirm()
 
-  const review = (request: BranchCreationRequestSummary, approve: boolean) => {
+  const review = async (request: BranchCreationRequestSummary, approve: boolean) => {
     const message = approve
       ? "Одобрить открытие точки? Она появится у владельца, но его активный магазин не изменится."
       : "Отклонить запрос на открытие точки?"
-    if (!window.confirm(message)) return
+    if (!(await confirm({
+      title: approve ? "Одобрить открытие точки?" : "Отклонить запрос?",
+      description: message,
+      confirmText: approve ? "Одобрить" : "Отклонить",
+    }))) return
     setError(null)
     startTransition(async () => {
       try {
@@ -41,6 +47,7 @@ export function AdminBranchRequests({ requests }: { requests: BranchCreationRequ
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
+      {dialog}
       <header className="space-y-2">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">GOLDUCHET · Платформа</p>
         <h1 className="font-serif text-3xl tracking-tight">Запросы на открытие точек</h1>

@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/shared/ui/select"
 import { SUBSCRIPTION_STATUS_LABELS, type SubscriptionStatus } from "@/lib/types"
+import { useConfirm } from "@/hooks/use-confirm"
 
 function formatDate(value: string | null): string {
   if (!value) return "—"
@@ -42,6 +43,7 @@ export function AdminShopManagement({
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const { confirm, dialog } = useConfirm()
   const [billingOpen, setBillingOpen] = useState(false)
   const [paidUntil, setPaidUntil] = useState(shop.paid_until ?? "")
   const [status, setStatus] = useState<SubscriptionStatus | null>(
@@ -75,14 +77,19 @@ export function AdminShopManagement({
     })
   }
 
-  const toggleFrozen = () => {
+  const toggleFrozen = async () => {
     if (isGlobalShop) return
     const action = frozen ? "Разморозить" : "Заморозить"
     const shopName = shop.shop_name?.trim() || shop.shop_id
     const consequence = frozen
       ? "доступ магазина будет восстановлен согласно сроку оплаты"
       : "создание, изменение и удаление товаров будут отключены, а продажи, касса и денежные операции продолжат работать на сервере; сотрудники получат уведомление об неоплате"
-    if (!window.confirm(`${action} магазин «${shopName}»? ${consequence}. Продолжить?`)) return
+    const message = `${action} магазин «${shopName}»? ${consequence}. Продолжить?`
+    if (!(await confirm({
+      title: `${action} магазин?`,
+      description: message,
+      confirmText: action,
+    }))) return
 
     startTransition(async () => {
       try {
@@ -95,11 +102,14 @@ export function AdminShopManagement({
     })
   }
 
-  const resetProductCounter = () => {
+  const resetProductCounter = async () => {
     const shopName = shop.shop_name?.trim() || shop.shop_id
-    if (!window.confirm(
-      `Обнулить счётчик новых карточек для магазина «${shopName}»? История карточек сохранится, новые будут считаться с этого момента.`,
-    )) return
+    const message = `Обнулить счётчик новых карточек для магазина «${shopName}»? История карточек сохранится, новые будут считаться с этого момента.`
+    if (!(await confirm({
+      title: "Обнулить счётчик карточек?",
+      description: message,
+      confirmText: "Обнулить",
+    }))) return
 
     startTransition(async () => {
       try {
@@ -112,16 +122,20 @@ export function AdminShopManagement({
     })
   }
 
-  const deleteShop = () => {
+  const deleteShop = async () => {
     if (isGlobalShop) return
     const shopName = shop.shop_name?.trim() || shop.shop_id
     const confirmation = window.prompt(
       `Удаление необратимо удалит все данные магазина и отключит доступ его пользователям. Введите название магазина «${shopName}» для подтверждения:`,
     )
     if (confirmation?.trim() !== shopName) return
-    if (!window.confirm(
-      `Последнее подтверждение: полностью удалить магазин «${shopName}» и его данные? Это действие нельзя отменить.`,
-    )) return
+    const message = `Последнее подтверждение: полностью удалить магазин «${shopName}» и его данные? Это действие нельзя отменить.`
+    if (!(await confirm({
+      title: "Удалить магазин?",
+      description: message,
+      confirmText: "Удалить магазин",
+      variant: "destructive",
+    }))) return
 
     startTransition(async () => {
       try {
@@ -144,6 +158,7 @@ export function AdminShopManagement({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
+        {dialog}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Оплачено до</p>

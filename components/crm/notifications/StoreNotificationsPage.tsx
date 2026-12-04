@@ -16,6 +16,7 @@ import {
 import type { ManagedStoreNotification, Profile, StoreNotificationRecipient } from "@/lib/types"
 import { formatDateTime } from "@/lib/format"
 import { UserAnnouncementsPanel } from "@/components/crm/announcements/user-announcements-panel"
+import { useConfirm } from "@/hooks/use-confirm"
 
 export function StoreNotificationsPage({
   profile,
@@ -116,6 +117,7 @@ function UserNotificationsPage() {
 }
 
 function SuperAdminNotificationsPage({ shops }: { shops: { shop_id: string; shop_name: string | null }[] }) {
+  const { confirm, dialog } = useConfirm()
   const [shopId, setShopId] = useState(shops[0]?.shop_id ?? "")
   const [recipients, setRecipients] = useState<StoreNotificationRecipient[]>([])
   const [recipientTarget, setRecipientTarget] = useState("all")
@@ -170,8 +172,14 @@ function SuperAdminNotificationsPage({ shops }: { shops: { shop_id: string; shop
     })
   }
 
-  const handleDelete = (item: ManagedStoreNotification) => {
-    if (!window.confirm(`Удалить уведомление «${item.title}»? Оно исчезнет у получателя.`)) return
+  const handleDelete = async (item: ManagedStoreNotification) => {
+    const message = `Удалить уведомление «${item.title}»? Оно исчезнет у получателя.`
+    if (!(await confirm({
+      title: "Удалить уведомление?",
+      description: message,
+      confirmText: "Удалить",
+      variant: "destructive",
+    }))) return
     startTransition(async () => {
       const result = await deleteStoreNotification(item.id)
       if (!result.success) {
@@ -185,6 +193,7 @@ function SuperAdminNotificationsPage({ shops }: { shops: { shop_id: string; shop
 
   return (
     <div className="mx-auto max-w-4xl px-1 py-3 sm:px-2 sm:py-6">
+      {dialog}
       <div className="mb-6 flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10">
           <Bell className="h-5 w-5 text-primary" />

@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/shared/ui/select"
 import type { AdminShopSummary } from "@/lib/admin/shop-directory"
+import { useConfirm } from "@/hooks/use-confirm"
 
 const ROLE_LABELS = {
   seller: "Продавец",
@@ -54,6 +55,7 @@ export function AdminUsersDirectory({
   const [status, setStatus] = useState<"pending" | "approved" | "rejected">("approved")
   const [shopId, setShopId] = useState("unassigned")
   const [pending, startTransition] = useTransition()
+  const { confirm, dialog } = useConfirm()
 
   const filteredUsers = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("ru")
@@ -102,12 +104,16 @@ export function AdminUsersDirectory({
     })
   }
 
-  const removeUser = (user: AdminUserRow) => {
+  const removeUser = async (user: AdminUserRow) => {
     if (user.has_business_data || user.user_id === currentUserId) return
     const name = user.full_name?.trim() || user.email || user.user_id
-    if (!window.confirm(
-      `Полностью удалить аккаунт «${name}»? Вход будет невозможен, профиль и уведомления, отправленные этим аккаунтом, будут удалены без возможности восстановления.`,
-    )) return
+    const message = `Полностью удалить аккаунт «${name}»? Вход будет невозможен, профиль и уведомления, отправленные этим аккаунтом, будут удалены без возможности восстановления.`
+    if (!(await confirm({
+      title: "Удалить аккаунт?",
+      description: message,
+      confirmText: "Удалить аккаунт",
+      variant: "destructive",
+    }))) return
 
     startTransition(async () => {
       try {
@@ -122,6 +128,7 @@ export function AdminUsersDirectory({
 
   return (
     <div className="space-y-5">
+      {dialog}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-serif text-3xl tracking-tight">Пользователи</h1>

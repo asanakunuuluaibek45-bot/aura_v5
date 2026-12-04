@@ -9,6 +9,7 @@ import { Badge } from "@/components/shared/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/shared/ui/avatar"
 import { cn } from "@/lib/utils"
 import { Trash2 } from "lucide-react"
+import { useConfirm } from "@/hooks/use-confirm"
 
 function initialsOf(name: string | null) {
   return (name ?? "?")
@@ -40,10 +41,12 @@ export function MemberRow({
   busy: boolean
 }) {
   const [rate, setRate] = useState(String(member.bonus_rate ?? 2))
+  const { confirm, dialog } = useConfirm()
   const online = isOnline(member)
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3 border-b border-border/60 py-4 last:border-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      {dialog}
       <div className="flex min-w-0 items-center gap-3">
         <div className="relative shrink-0">
           <Avatar className="h-9 w-9 border border-border">
@@ -98,8 +101,14 @@ export function MemberRow({
             className="h-9 w-9 shrink-0 text-destructive"
             disabled={busy}
             aria-label="Удалить сотрудника"
-            onClick={() => {
-              if (confirm(`Удалить ${member.full_name ?? "сотрудника"} из системы?`)) onDelete(member.id)
+            onClick={async () => {
+              const message = `Удалить ${member.full_name ?? "сотрудника"} из системы?`
+              if (await confirm({
+                title: "Удалить сотрудника?",
+                description: message,
+                confirmText: "Удалить",
+                variant: "destructive",
+              })) onDelete(member.id)
             }}
           >
             <Trash2 className="h-4 w-4" />

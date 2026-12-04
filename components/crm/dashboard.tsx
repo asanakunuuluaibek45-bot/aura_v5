@@ -33,6 +33,7 @@ import type { ClientOperationAttempt } from "@/lib/client-operation"
 import { logoutDeviceAccount } from "@/lib/local-db/device-logout"
 import { UnsyncedLogoutError } from "@/lib/offline-policy"
 import { saveUserSession } from "@/lib/local-db/db"
+import { useConfirm } from "@/hooks/use-confirm"
 import { supplierIdentityKey } from "@/lib/supplier-identity"
 
 const SectionLoading = () => (
@@ -154,6 +155,7 @@ export function Dashboard({
   branchCreationRequest?: BranchCreationRequest | null
 }) {
   const router = useRouter()
+  const { confirm, dialog } = useConfirm()
   const [activeScreen, setActiveScreen] = useState<ScreenId>(screen)
   const [cashOperationAttempt, setCashOperationAttempt] = useState<ClientOperationAttempt | null>(null)
   const activeScreenRef = useRef(screen)
@@ -390,7 +392,13 @@ export function Dashboard({
       try { await logoutDeviceAccount() }
       catch (error) {
         if (!(error instanceof UnsyncedLogoutError)) throw error
-        if (!window.confirm(error.message + " Восстановление невозможно. Стереть данные и выйти?")) return
+        const message = error.message + " Восстановление невозможно. Стереть данные и выйти?"
+        if (!(await confirm({
+          title: "Стереть данные и выйти?",
+          description: message,
+          confirmText: "Стереть данные и выйти",
+          variant: "destructive",
+        }))) return
         await logoutDeviceAccount({ discardUnsynced: true })
       }
     } catch (error) {
@@ -415,6 +423,7 @@ export function Dashboard({
 
   return (
     <div className="flex min-h-svh flex-col bg-background">
+      {dialog}
       {/* Модал подтверждения выхода из CRM */}
       <ExitConfirmModal
         open={showExitModal}

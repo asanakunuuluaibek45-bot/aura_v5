@@ -39,6 +39,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import { BranchTransferDialog } from "@/components/crm/screens/sklad/branch-transfer-dialog"
 import { hasMultiBranchAccess } from "@/lib/branches/ui-policy"
 import type { BranchContext } from "@/lib/supabase/current-shop"
+import { useConfirm } from "@/hooks/use-confirm"
 
 // Загружаем LabelEditor строго на клиенте и начинаем подкачку при нажатии на печать.
 let labelEditorPreload: Promise<typeof import("./label/label-editor")> | null = null
@@ -107,6 +108,7 @@ export function SkladScreen({
   focusProduct?: Pick<Product, "id" | "name" | "sku"> | null
   onFocusProductHandled?: (productId: string) => void
 }) {
+  const { confirm, dialog } = useConfirm()
   const online = useOnline()
   const shopFrozen = useShopFrozen()
   const router = useRouter()
@@ -446,7 +448,14 @@ export function SkladScreen({
       toast.error("Удаление товаров отключено из-за неоплаты")
       return
     }
-    if (!navigator.onLine || !confirm(`Удалить «${p.name}»?`)) return
+    if (!navigator.onLine) return
+    const message = `Удалить «${p.name}»?`
+    if (!(await confirm({
+      title: "Удалить товар?",
+      description: message,
+      confirmText: "Удалить",
+      variant: "destructive",
+    }))) return
     try {
       if (!navigator.onLine) throw new Error("Для удаления товара требуется интернет")
       const res = await deleteProduct(p.id)
@@ -463,6 +472,7 @@ export function SkladScreen({
 
   return (
     <div className="min-w-0">
+      {dialog}
       {/* Заголовок */}
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
@@ -789,7 +799,7 @@ export function SkladScreen({
       {labelDialogOpen && (
         <DialogContent
           showCloseButton={false}
-          className="fixed inset-0 left-0 top-0 z-[60] m-0 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 ring-0 bg-background"
+          className="fixed inset-0 left-0 top-0 z-[60] m-0 flex h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 ring-0 bg-background"
           style={{
             zIndex: 60,
             inset: 0,

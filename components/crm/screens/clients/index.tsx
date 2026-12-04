@@ -40,6 +40,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
+import { useConfirm } from "@/hooks/use-confirm"
 import { cn } from "@/lib/utils"
 import { normalizeText } from "@/lib/product-search"
 import {PurchaseHistoryPanel} from "@/components/crm/screens/clients/Purchase-History-Panel"
@@ -117,6 +118,7 @@ export function ClientsScreen({
   allowOffline?: boolean
 }) {
   const router = useRouter()
+  const { confirm, dialog } = useConfirm()
   const [query, setQuery] = useState("")
   const debouncedQuery = useDebouncedValue(query)
   const [genderFilter, setGenderFilter] = useState<string>("all")
@@ -251,7 +253,13 @@ export function ClientsScreen({
   }
 
   const handleDelete = async (c: Customer) => {
-    if (!confirm(`Удалить клиента «${c.name ?? "—"}»?`)) return
+    const message = `Удалить клиента «${c.name ?? "—"}»?`
+    if (!(await confirm({
+      title: "Удалить клиента?",
+      description: message,
+      confirmText: "Удалить",
+      variant: "destructive",
+    }))) return
     try {
       await deleteClient(c.id)
       toast.success("Клиент удалён")
@@ -313,6 +321,7 @@ export function ClientsScreen({
 
   return (
     <div className="min-w-0">
+      {dialog}
       {historyClient && (
         <PurchaseHistoryPanel client={historyClient} onClose={() => setHistoryClient(null)} />
       )}

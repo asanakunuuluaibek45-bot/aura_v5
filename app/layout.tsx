@@ -6,9 +6,9 @@ import { PwaProvider } from "@/components/shared/pwa-provider"
 import { Toaster } from "@/components/shared/ui/sonner"
 import "./globals.css"
 
-const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
-const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair" })
+const geistSans = Geist({ subsets: ["latin", "cyrillic"], variable: "--font-geist-sans" })
+const geistMono = Geist_Mono({ subsets: ["latin", "cyrillic"], variable: "--font-geist-mono" })
+const playfair = Playfair_Display({ subsets: ["latin", "cyrillic"], variable: "--font-playfair" })
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.golduchet.com"),

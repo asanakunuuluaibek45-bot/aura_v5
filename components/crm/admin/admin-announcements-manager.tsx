@@ -11,6 +11,7 @@ import { Badge } from "@/components/shared/ui/badge"
 import { Button } from "@/components/shared/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/shared/ui/card"
 import { Input } from "@/components/shared/ui/input"
+import { useConfirm } from "@/hooks/use-confirm"
 
 function formatDate(value: string | null): string {
   if (!value) return "Без срока"
@@ -34,6 +35,7 @@ export function AdminAnnouncementsManager({
   const [body, setBody] = useState("")
   const [expiresOn, setExpiresOn] = useState("")
   const [pending, startTransition] = useTransition()
+  const { confirm, dialog } = useConfirm()
 
   useEffect(() => {
     setAnnouncements(initialAnnouncements)
@@ -59,9 +61,14 @@ export function AdminAnnouncementsManager({
     })
   }
 
-  const archive = (announcement: PlatformAnnouncement) => {
+  const archive = async (announcement: PlatformAnnouncement) => {
     if (announcement.archived_at) return
-    if (!window.confirm("Архивировать объявление? История останется в журнале.")) return
+    if (!(await confirm({
+      title: "Архивировать объявление?",
+      description: "Архивировать объявление? История останется в журнале.",
+      confirmText: "Архивировать",
+      variant: "destructive",
+    }))) return
 
     startTransition(async () => {
       try {
@@ -81,6 +88,7 @@ export function AdminAnnouncementsManager({
 
   return (
     <div className="mx-auto max-w-5xl space-y-7">
+      {dialog}
       <header className="space-y-2">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Платформа</p>
         <h1 className="font-serif text-3xl tracking-tight">Объявления</h1>

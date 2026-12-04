@@ -38,6 +38,7 @@ import { logoutDeviceAccount } from "@/lib/local-db/device-logout"
 import { UnsyncedLogoutError } from "@/lib/offline-policy"
 import { getUnresolvedOutboxOperationCount } from "@/lib/local-db/outbox"
 import { syncEngine } from "@/lib/sync/sync-engine"
+import { useConfirm } from "@/hooks/use-confirm"
 import { ActionHistory } from "./action-history"
 import { InstallAppButton } from "@/components/crm/install-app-button"
 import { CabinetProfileCard } from "./profile-card"
@@ -80,6 +81,7 @@ export function KabinetScreen({
   historyShopId?: string | null
   onActionUndone?: (result: UndoActionResult, baseline: UndoLocalBaseline) => Promise<boolean>
 }) {
+  const { confirm, dialog } = useConfirm()
   const connected = useOnline()
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -191,6 +193,7 @@ export function KabinetScreen({
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-5 px-1 sm:px-2">
+      {dialog}
       <CabinetProfileCard profile={profile} email={email} />
       {profile.role === "admin" && usageShopId && (
         <AdminShopProfileForm key={usageShopId} profile={profile} shopAddress={data.shopAddress} />
@@ -398,8 +401,13 @@ export function KabinetScreen({
               profile={profile}
               team={data.team}
               busy={pending || !connected}
-              onResetBonus={(id, name) => {
-                if (confirm(`Обнулить бонусы: ${name}?`)) run(() => resetBonusPoints(id), "Бонусы обнулены")
+              onResetBonus={async (id, name) => {
+                const message = `Обнулить бонусы: ${name}?`
+                if (await confirm({
+                  title: "Обнулить бонусы?",
+                  description: message,
+                  confirmText: "Обнулить",
+                })) run(() => resetBonusPoints(id), "Бонусы обнулены")
               }}
               onSetBonus={(id, points) => run(() => setBonusPoints(id, points), "Баллы обновлены")}
             />

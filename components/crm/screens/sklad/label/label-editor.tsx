@@ -816,7 +816,7 @@ export function LabelEditor({
         }}
       >
         <DialogContent
-          className="z-[10101] flex w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] flex-col gap-2 overflow-hidden overscroll-none p-3 sm:max-w-md sm:gap-4 sm:p-6"
+          className="z-[10101] flex w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] flex-col gap-2 overflow-y-auto overscroll-contain p-3 sm:max-w-md sm:gap-4 sm:p-6"
           overlayClassName="z-[10100]"
           showCloseButton={false}
         >

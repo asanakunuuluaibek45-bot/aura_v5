@@ -20,6 +20,7 @@ import {
 } from "@/lib/inventory-revision"
 import { toast } from "sonner"
 import { Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, RotateCcw, Undo2 } from "lucide-react"
+import { useConfirm } from "@/hooks/use-confirm"
 
 const SESSION_PREFIX = "inventory-revision-v1"
 const PAGE_SIZE = 10
@@ -41,6 +42,7 @@ export function RevisionsScreen({
   shopId: string | null
   productsReady?: boolean
 }) {
+  const { confirm, dialog } = useConfirm()
   const storageKey = shopId ? SESSION_PREFIX + ":" + shopId : ""
   const [loadedKey, setLoadedKey] = useState("")
   const [checkedIds, setCheckedIds] = useState<string[]>([])
@@ -271,8 +273,12 @@ export function RevisionsScreen({
     setShowUnverified(true)
   }
 
-  const startNewRevision = () => {
-    if (checkedIdsRef.current.length > 0 && !window.confirm("Сбросить отметки и начать новую ревизию?")) return
+  const startNewRevision = async () => {
+    if (checkedIdsRef.current.length > 0 && !(await confirm({
+      title: "Начать новую ревизию?",
+      description: "Сбросить отметки и начать новую ревизию?",
+      confirmText: "Начать заново",
+    }))) return
     scanTrackerRef.current.reset()
     checkedIdsRef.current = []
     setCheckedIds([])
@@ -302,6 +308,7 @@ export function RevisionsScreen({
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      {dialog}
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <ClipboardCheck className="h-5 w-5 shrink-0 text-primary sm:h-6 sm:w-6" aria-hidden="true" />

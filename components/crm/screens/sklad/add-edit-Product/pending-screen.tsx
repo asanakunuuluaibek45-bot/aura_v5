@@ -10,9 +10,11 @@ import { createClient } from "@/lib/supabase/client"
 import { useRouter } from "next/navigation"
 import { Clock, XCircle, Loader2 } from "lucide-react"
 import { useState, useEffect, useTransition } from "react"
+import { useConfirm } from "@/hooks/use-confirm"
 
 export function PendingScreen({ profile, email }: { profile: Profile | null; email: string }) {
   const router = useRouter()
+  const { confirm, dialog } = useConfirm()
   const [, startTransition] = useTransition()
   const rejected = profile?.status === "rejected"
   // Авто-обновление каждые 10 сек для pending: когда admin подтвердит — страница перезагрузится.
@@ -32,7 +34,13 @@ export function PendingScreen({ profile, email }: { profile: Profile | null; ema
       try { await logoutDeviceAccount() }
       catch (error) {
         if (!(error instanceof UnsyncedLogoutError)) throw error
-        if (!window.confirm(error.message + " Восстановление невозможно. Стереть данные и выйти?")) return
+        const message = error.message + " Восстановление невозможно. Стереть данные и выйти?"
+        if (!(await confirm({
+          title: "Стереть данные и выйти?",
+          description: message,
+          confirmText: "Стереть данные и выйти",
+          variant: "destructive",
+        }))) return
         await logoutDeviceAccount({ discardUnsynced: true })
       }
       try { await createClient().auth.signOut({ scope: "local" }) } catch {}
@@ -44,6 +52,7 @@ export function PendingScreen({ profile, email }: { profile: Profile | null; ema
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center p-6">
+      {dialog}
       <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
         <div className="mb-6 flex justify-center">
           <AuraMark className="h-12 w-12" />
