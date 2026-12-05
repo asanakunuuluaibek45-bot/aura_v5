@@ -135,12 +135,12 @@ export function PrinterSettings({ connection }: { connection: PrinterConnectionS
               >
                 {PRINTER_PROFILES.map((item) => (
                   <option key={item.key} value={item.key}>
-                    {item.displayName}{item.driver === "dejen" ? " · 300 dpi · BLE (тест)" : ""}
+                    {item.displayName}{item.driver === "dejen" ? " · 300 dpi · BLE (тест)" : item.driver === "puqu" ? " · 203 dpi · BLE (тест)" : ""}
                   </option>
                 ))}
               </select>
               <p className="text-[11px] text-muted-foreground">
-                {profile.driver === "dejen"
+                {profile.driver === "dejen" || profile.driver === "puqu"
                   ? `${profile.dpi} dpi · до ${profile.maxWidthMm} мм; фактическая ширина проверяется при подключении`
                   : `${profile.dpi} dpi · печатаемая ширина ${profile.printheadPx} px`}
               </p>
@@ -150,6 +150,13 @@ export function PrinterSettings({ connection }: { connection: PrinterConnectionS
               <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-800 dark:text-amber-200" role="note">
                 Экспериментальный BLE-драйвер для Chrome на Android и Bluefy / Web BLE Browser на iPhone. Поддерживаются BLE-профили FF00, FFE0 и E781; этикетки с зазором.
                 Модель, 300 dpi и ширина проверяются по ответу устройства. Тип бумаги и плотность берутся из настроек принтера; если нужно, измените их в официальном приложении. Физический тест ещё не выполнен: сначала напечатайте одну тестовую этикетку. Закройте приложение производителя перед подключением.
+              </p>
+            )}
+
+            {profile.driver === "puqu" && (
+              <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-800 dark:text-amber-200" role="note">
+                Экспериментальный BLE-драйвер PUQU (протокол Q00 / P1L, 203 dpi, ширина до 48 мм). В окне Bluetooth показываются все устройства рядом — выберите свой PUQU.
+                Перед подключением полностью закройте приложение PUQU Printing: принтер держит только одно соединение. Плотность и тип бумаги задаются в самом принтере. Физический тест ещё не выполнен: сначала напечатайте одну тестовую этикетку.
               </p>
             )}
 

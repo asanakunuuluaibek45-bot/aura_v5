@@ -25,7 +25,7 @@ export function isStaleBluetoothLinkError(error: unknown): boolean {
 export function getPrintErrorMessage(error: unknown): string {
   const { message, name } = readError(error)
 
-  if (name === "DejenPrintError" || name === "DejenConnectionError" || name === "PrinterChooserCancelled") {
+  if (name === "DejenPrintError" || name === "DejenConnectionError" || name === "PuquPrintError" || name === "PuquConnectionError" || name === "PrinterChooserCancelled") {
     return message
   }
   if (/user cancelled the requestdevice(?:\(\))? chooser|no device selected|device selection.*cancel/i.test(message)) {

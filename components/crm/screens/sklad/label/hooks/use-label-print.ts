@@ -58,7 +58,9 @@ export function useLabelPrint(
       printSucceeded = true
       toast.success(printerProfile.driver === "dejen"
         ? "Данные переданы Dejen. Проверьте напечатанную этикетку."
-        : "Печать успешно завершена")
+        : printerProfile.driver === "puqu"
+          ? "Данные переданы PUQU. Проверьте напечатанную этикетку."
+          : "Печать успешно завершена")
     } catch (err) {
       const name =
         typeof err === "object" && err !== null && "name" in err
