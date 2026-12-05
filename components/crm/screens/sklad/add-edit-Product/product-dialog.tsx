@@ -20,6 +20,7 @@ import { useRouter } from "next/navigation"
 import { InlineLoader } from "@/components/shared/ui/page-loader"
 import { CheckCircle2, ChevronDown, ChevronUp } from "lucide-react"
 import { formatSom } from "@/lib/format"
+import { validateProductPrices } from "@/lib/product-price-validation"
 
 export function ProductDialog({
   open,
@@ -75,9 +76,14 @@ export function ProductDialog({
     requestArticle,
   } = useProductForm(open, product)
 
+  // Ошибки цен показываем только после попытки сохранить, затем они гаснут по мере ввода.
+  const [showPriceErrors, setShowPriceErrors] = useState(false)
+  const priceErrors = validateProductPrices(form, canSeePurchasePrice)
+
   useEffect(() => {
     if (open) {
       setConsignmentChecked(Boolean(product?.consignment_operation_id))
+      setShowPriceErrors(false)
     }
   }, [open, product])
 
@@ -92,6 +98,11 @@ export function ProductDialog({
     }
     if (!form.name.trim()) {
       toast.error("Укажите название")
+      return
+    }
+    if (priceErrors.purchase_price || priceErrors.purchase_price_visible) {
+      setShowPriceErrors(true)
+      toast.error("Заполните обязательные цены: оптовую и цену продажи")
       return
     }
     if (consignmentChecked) {
@@ -244,6 +255,7 @@ export function ProductDialog({
                     type="number"
                     min={0}
                     step="0.01"
+                    aria-invalid={showPriceErrors && Boolean(priceErrors.purchase_price)}
                     value={form.price_per_gram_purchase || ""}
                     onChange={(e) => changeGramPurchase(Number(e.target.value))}
                   />
@@ -254,15 +266,19 @@ export function ProductDialog({
                     id="p-buy"
                     type="number"
                     min={0}
+                    aria-invalid={showPriceErrors && Boolean(priceErrors.purchase_price)}
                     value={form.purchase_price || ""}
                     onChange={(e) => changePurchasePrice(Number(e.target.value))}
                   />
                 </div>
               </div>
+              {showPriceErrors && priceErrors.purchase_price && (
+                <p className="text-xs text-destructive">{priceErrors.purchase_price}</p>
+              )}
 
-              {/* Закупочная цена, видимая продавцу */}
-              <div className="grid gap-2">
-                <div className="text-xs font-medium text-muted-foreground">Закупочная цена, видимая продавцу</div>
+              {/* Цена продажи: поле purchase_price_visible (имя колонки историческое) */}
+              <div className="grid gap-3">
+                <div className="text-sm font-medium">Цена продажи</div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="grid gap-2">
                     <Label htmlFor="p-gram-buy-vis">За грамм (с)</Label>
@@ -271,6 +287,7 @@ export function ProductDialog({
                       type="number"
                       min={0}
                       step="0.01"
+                      aria-invalid={showPriceErrors && Boolean(priceErrors.purchase_price_visible)}
                       value={form.price_per_gram_purchase_visible || ""}
                       onChange={(e) => changeGramPurchaseVisible(Number(e.target.value))}
                     />
@@ -281,13 +298,17 @@ export function ProductDialog({
                       id="p-buy-vis"
                       type="number"
                       min={0}
+                      aria-invalid={showPriceErrors && Boolean(priceErrors.purchase_price_visible)}
                       value={form.purchase_price_visible || ""}
                       onChange={(e) => changePurchasePriceVisible(Number(e.target.value))}
                     />
                   </div>
                 </div>
+                {showPriceErrors && priceErrors.purchase_price_visible && (
+                  <p className="text-xs text-destructive">{priceErrors.purchase_price_visible}</p>
+                )}
                 <p className="text-[11px] text-muted-foreground">
-                  Продавец видит только эту закупочную цену; реальная закупка доступна администратору.
+                  Продавец видит эту цену при продаже. Оптовая (закупочная) цена доступна только администратору.
                 </p>
               </div>
             </div>
@@ -296,6 +317,7 @@ export function ProductDialog({
           {/* Цена на этикетку */}
           <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3">
             <div className="text-sm font-medium">Цена на этикетку</div>
+            <p className="-mt-2 text-[11px] text-muted-foreground">Необязательно: печатается на бирке, можно оставить пустой.</p>
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-2">
                 <Label htmlFor="p-gram-sale">За грамм (с)</Label>

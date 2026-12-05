@@ -27,8 +27,9 @@ export type FormState = {
   weight: number
   size: string
   sku: string
+  /** «Оптовая цена» (реальная закупка, только админ). Обязательна. */
   purchase_price: number
-  /** Переименовано из purchase_price_seller (v20). */
+  /** «Цена продажи» для продавца. Обязательна. Переименовано из purchase_price_seller (v20). */
   purchase_price_visible: number
   price_per_gram_sale: number
   price_per_gram_purchase: number
@@ -36,6 +37,7 @@ export type FormState = {
   price_per_gram_purchase_visible: number
   stones: string
   description: string
+  /** «Цена на этикетку». Необязательна, может быть 0. */
   sale_price: number
   images: string[]
   supplier_name: string
