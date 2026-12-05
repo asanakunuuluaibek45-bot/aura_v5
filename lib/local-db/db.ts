@@ -607,15 +607,24 @@ export async function wipeLocalDatabase(): Promise<void> {
   // Close and delete the whole IndexedDB database — atomic by construction.
   try {
     if (dbInstance) {
+      // Empty every store first: deleteDB waits for other open connections
+      // (another tab, a stuck sync) and may not finish while they stay open.
+      const storeNames = Array.from(dbInstance.objectStoreNames) as TableName[]
+      if (storeNames.length > 0) {
+        const tx = dbInstance.transaction(storeNames, 'readwrite')
+        await Promise.all([...storeNames.map((name) => tx.objectStore(name).clear()), tx.done])
+      }
       dbInstance.close()
       dbInstance = null
     }
     openPromise = null
-    await deleteDB(DB_NAME, {
+    const deletion = deleteDB(DB_NAME, {
       blocked() {
         console.warn('[LocalDB] Delete blocked by another open tab')
       },
     })
+    // The data is already cleared; do not let a blocked delete hang logout.
+    await Promise.race([deletion, new Promise<void>((resolve) => setTimeout(resolve, 3000))])
   } catch (err) {
     console.error('[LocalDB] Failed to delete local database, clearing stores instead:', err)
     try {

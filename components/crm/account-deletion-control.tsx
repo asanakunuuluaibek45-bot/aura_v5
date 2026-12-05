@@ -57,7 +57,10 @@ export function AccountDeletionControl({ profile }: Props) {
         localCleanupPending = true
       }
       try {
-        await createClient().auth.signOut({ scope: "local" })
+        await Promise.race([
+          createClient().auth.signOut({ scope: "local" }),
+          new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+        ])
       } catch {
         // Local storage may be unavailable after the account has been deleted.
       }

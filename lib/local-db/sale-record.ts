@@ -102,7 +102,7 @@ export async function setLocalSaleSyncState(
 
     if (status === 'rejected' && options.unavailableProductId) {
       const product = (await products.get(options.unavailableProductId)) as Product | undefined
-      if (product && (!options.shopId || product.shop_id === options.shopId)) {
+      if (product && (!options.shopId || (product.current_location_shop_id ?? product.shop_id) === options.shopId)) {
         await products.put({ ...product, status: 'sold', updated_at: new Date().toISOString() })
       }
     }

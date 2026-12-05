@@ -33,6 +33,8 @@ export type CabinetData = {
   defaultReceiptType: ReceiptTypeSetting
   shopAddress: string
   sellerDiscountBelowVisiblePercent: number
+  /** Первый администратор бизнеса (миграция 038); null, если неизвестен. */
+  ownerId: string | null
 }
 
 /**
@@ -85,6 +87,7 @@ export async function getCabinetData(): Promise<CabinetData> {
       defaultReceiptType,
       shopAddress: "",
       sellerDiscountBelowVisiblePercent,
+      ownerId: null,
     }
   }
 
@@ -100,7 +103,7 @@ export async function getCabinetData(): Promise<CabinetData> {
     : { data: [], error: null }
   if (error) throw error
 
-  const rows = (all as Profile[]) ?? []
+  let rows = (all as Profile[]) ?? []
   const { data: settings } = shopId
     ? await supabase
         .from("shop_settings")
@@ -109,16 +112,25 @@ export async function getCabinetData(): Promise<CabinetData> {
         .maybeSingle()
     : { data: null }
 
-  const team = rows.filter((p) => {
-    if (p.id === profile.id) return false
-    if (p.status !== "approved") return false
-    if (isSuper) return p.role === "admin" || p.role === "seller"
-    // Админ видит только своих продавцов (и ещё не закреплённых).
-    return p.role === "seller" && (p.manager_id === profile.id || !p.manager_id)
-  })
+  // Админ видит всех администраторов и продавцов своего магазина.
+  const team = rows.filter(
+    (p) => p.id !== profile.id && p.status === "approved" && (p.role === "admin" || p.role === "seller"),
+  )
 
-  // Супер-админ видит заявки из ВСЕХ магазинов (не только своего).
-  let requests: Profile[] = []
+  const businessId = (profile as Profile & { business_id?: string | null }).business_id ?? null
+  let ownerId: string | null = null
+  if (businessId) {
+    const { data: owner, error: ownerError } = await supabase.rpc("my_business_owner_id")
+    if (!ownerError && typeof owner === "string") ownerId = owner
+  }
+  if (!isSuper && ownerId === profile.id) {
+    // Владелец одобряет заявки во все филиалы бизнеса.
+    const { data: branchPending, error: branchError } = await supabase.rpc("owner_list_pending_requests")
+    if (!branchError && Array.isArray(branchPending)) rows = mergeById(rows, branchPending as Profile[])
+  }
+
+  // Супер-админ видит заявки из ВСЕХ магазинов, админ — заявки своего магазина.
+  let requests: Profile[] = rows.filter((p) => p.status === "pending")
   if (isSuper) {
     const { data: allPending, error: pendingError } = await supabase
       .from("profiles")
@@ -136,6 +148,7 @@ export async function getCabinetData(): Promise<CabinetData> {
     defaultReceiptType,
     sellerDiscountBelowVisiblePercent,
     shopAddress: typeof settings?.shop_address === "string" ? settings.shop_address : "",
+    ownerId,
   }
 }
 
@@ -221,52 +234,57 @@ export async function setSellerDiscountBelowVisiblePercent(value: number) {
 }
 
 /**
- * Одобрить заявку: супер-админ назначает роль (админ / продавец).
- * Работает для заявок из ЛЮБОГО магазина — ограничение .eq("shop_id") снято.
- * Используется RPC-функция superadmin_approve_request (SECURITY DEFINER),
- * которая сама проверяет наличие роли super_admin у вызывающего.
+ * Одобрить заявку. Супер-админ — из любого магазина (superadmin_approve_request).
+ * Администратор магазина — только заявки своего магазина; админов одобряет
+ * только владелец (shop_review_member, миграция 038).
  */
 export async function approveRequest(id: string, role: "admin" | "seller") {
-  const { supabase } = await requireSuperAdmin()
-  const { error } = await supabase.rpc("superadmin_approve_request", {
-    _profile_id: id,
-    _role: role,
-  })
-  if (error) throw new Error(`Не удалось одобрить заявку: ${error.message}`)
+  const { supabase, profile } = await requireAdmin()
+  if (role !== "admin" && role !== "seller") throw new Error("Недопустимая роль")
+  const { error } = profile.role === "super_admin"
+    ? await supabase.rpc("superadmin_approve_request", { _profile_id: id, _role: role })
+    : await supabase.rpc("shop_review_member", { _profile_id: id, _approve: true, _role: role })
+  if (error) throw new Error(`Не удалось одобрить заявку: ${migrationHint(error) ?? error.message}`)
   revalidatePath("/")
+  revalidatePath("/crm")
+}
+
+/** Отклонить заявку: супер-админ — любую, администратор — своего магазина. */
+export async function rejectRequest(id: string) {
+  const { supabase, profile } = await requireAdmin()
+  const { error } = profile.role === "super_admin"
+    ? await supabase.rpc("superadmin_reject_request", { _profile_id: id })
+    : await supabase.rpc("shop_review_member", { _profile_id: id, _approve: false })
+  if (error) throw new Error(`Не удалось отклонить заявку: ${migrationHint(error) ?? error.message}`)
+  revalidatePath("/")
+  revalidatePath("/crm")
+}
+
+function mergeById(a: Profile[], b: Profile[]) {
+  const seen = new Set(a.map((p) => p.id))
+  return [...a, ...b.filter((p) => !seen.has(p.id))]
+}
+
+function migrationHint(error: { code?: string }) {
+  return ["PGRST202", "42883"].includes(error.code ?? "")
+    ? "сначала примените миграцию 038_shop_owner_team.sql"
+    : null
 }
 
 /**
- * Отклонить заявку: супер-админ может отклонить из любого магазина.
- * Используется RPC-функция superadmin_reject_request (SECURITY DEFINER).
+ * Убрать сотрудника из магазина (shop_remove_member, миграция 038). Аккаунт не
+ * удаляется — иначе каскадом пропали бы его продажи и товары; доступ отзывается.
+ * Владелец — любого, кроме себя; администратор — продавцов своего магазина;
+ * владельца не может убрать никто, кроме супер-админа.
  */
-export async function rejectRequest(id: string) {
-  const { supabase } = await requireSuperAdmin()
-  const { error } = await supabase.rpc("superadmin_reject_request", {
-    _profile_id: id,
-  })
-  if (error) throw new Error(`Не удалось отклонить заявку: ${error.message}`)
-  revalidatePath("/")
-}
-
-/** Удаление сотрудника: админ — только своих продавцов, супер-админ — любого. */
 export async function removeMember(id: string) {
-  const { supabase, profile, shopId } = await requireAdmin()
-  if (id === profile.id) throw new Error("Нельзя удалить самого себя")
+  const { supabase } = await requireAdmin()
+  if (typeof id !== "string" || !id) throw new Error("Сотрудник не найден")
 
-  const { data: target } = await supabase.from("profiles").select("*").eq("id", id).single()
-  const t = target as Profile | null
-  if (!t || t.shop_id !== shopId) throw new Error("Сотрудник не найден")
-
-  if (profile.role !== "super_admin") {
-    if (t.role !== "seller" || (t.manager_id && t.manager_id !== profile.id)) {
-      throw new Error("Можно удалять только своих продавцов")
-    }
-  }
-
-  const { error } = await supabase.from("profiles").delete().eq("id", id)
-  if (error) throw error
+  const { error } = await supabase.rpc("shop_remove_member", { _profile_id: id })
+  if (error) throw new Error(migrationHint(error) ?? error.message)
   revalidatePath("/")
+  revalidatePath("/crm")
 }
 
 /** Права продавца: оптовая цена и добавление товаров (миграция 035). */
