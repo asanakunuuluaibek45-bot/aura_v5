@@ -42,7 +42,16 @@ test("038 blocks self-granted super_admin and non-owner handling of admin reques
   assert.match(sql, /OLD\.requested_role = 'admin'/)
   assert.match(sql, /p\.requested_role = 'admin'\)\)\s+AND NOT public\.is_business_owner\(\)/)
   assert.match(sql, /REVOKE ALL ON FUNCTION public\.business_owner_id\(uuid\) FROM PUBLIC, anon, authenticated/)
-  assert.match(read("supabase/migrations/037_unique_shop_names.sql"), /AND s\.shop_id = s\.business_id/)
+})
+
+test("branches can be joined by name but only the owner or super-admin approves", () => {
+  const sql = read("supabase/migrations/038_shop_owner_team.sql")
+  // Self-approval is limited to a business with no approved member at all.
+  assert.match(sql, /business_id = old\.business_id/)
+  assert.match(sql, /public\.is_business_owner\(\) AND p\.business_id = public\.my_business_id\(\)/)
+  assert.match(sql, /FUNCTION public\.owner_list_pending_requests\(\)/)
+  assert.doesNotMatch(read("supabase/migrations/037_unique_shop_names.sql"), /s\.shop_id = s\.business_id/)
+  assert.match(read("app/actions/cabinet.ts"), /rpc\("owner_list_pending_requests"\)/)
 })
 
 test("logout cannot hang forever on a stuck sync, blocked DB delete or sign-out", () => {

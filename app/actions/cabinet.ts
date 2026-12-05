@@ -103,7 +103,7 @@ export async function getCabinetData(): Promise<CabinetData> {
     : { data: [], error: null }
   if (error) throw error
 
-  const rows = (all as Profile[]) ?? []
+  let rows = (all as Profile[]) ?? []
   const { data: settings } = shopId
     ? await supabase
         .from("shop_settings")
@@ -122,6 +122,11 @@ export async function getCabinetData(): Promise<CabinetData> {
   if (businessId) {
     const { data: owner, error: ownerError } = await supabase.rpc("my_business_owner_id")
     if (!ownerError && typeof owner === "string") ownerId = owner
+  }
+  if (!isSuper && ownerId === profile.id) {
+    // Владелец одобряет заявки во все филиалы бизнеса.
+    const { data: branchPending, error: branchError } = await supabase.rpc("owner_list_pending_requests")
+    if (!branchError && Array.isArray(branchPending)) rows = mergeById(rows, branchPending as Profile[])
   }
 
   // Супер-админ видит заявки из ВСЕХ магазинов, админ — заявки своего магазина.
@@ -253,6 +258,11 @@ export async function rejectRequest(id: string) {
   if (error) throw new Error(`Не удалось отклонить заявку: ${migrationHint(error) ?? error.message}`)
   revalidatePath("/")
   revalidatePath("/crm")
+}
+
+function mergeById(a: Profile[], b: Profile[]) {
+  const seen = new Set(a.map((p) => p.id))
+  return [...a, ...b.filter((p) => !seen.has(p.id))]
 }
 
 function migrationHint(error: { code?: string }) {

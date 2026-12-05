@@ -69,6 +69,59 @@ $$;
 REVOKE ALL ON FUNCTION public.is_business_owner() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_business_owner() TO authenticated;
 
+CREATE OR REPLACE FUNCTION public.my_business_id()
+RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT p.business_id FROM public.profiles AS p WHERE p.id = auth.uid();
+$$;
+REVOKE ALL ON FUNCTION public.my_business_id() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.my_business_id() TO authenticated;
+
+-- The owner sees pending requests of every branch (RLS shows only the active one).
+CREATE OR REPLACE FUNCTION public.owner_list_pending_requests()
+RETURNS SETOF public.profiles
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT p.* FROM public.profiles AS p
+  WHERE public.is_business_owner()
+    AND p.business_id = public.my_business_id()
+    AND p.status::text = 'pending'
+  ORDER BY p.created_at DESC;
+$$;
+REVOKE ALL ON FUNCTION public.owner_list_pending_requests() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.owner_list_pending_requests() TO authenticated;
+
+-- A pending user may set their own role/status only while their whole
+-- business has no approved member (a brand-new shop). Joining an existing
+-- shop or branch by name always needs approval by the owner or super-admin.
+CREATE OR REPLACE FUNCTION public.guard_profile_privileges() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if public.is_shop_admin() then
+    return new;
+  end if;
+  if old.status = 'pending' and not exists (
+    select 1 from public.profiles
+    where status = 'approved' and id <> old.id
+      and (shop_id = old.shop_id
+           or (old.business_id is not null and business_id = old.business_id))
+  ) then
+    return new;
+  end if;
+  new.role         := old.role;
+  new.status       := old.status;
+  new.shop_id      := old.shop_id;
+  new.bonus_points := old.bonus_points;
+  new.can_manage_wholesale_price := old.can_manage_wholesale_price;
+  new.can_add_products           := old.can_add_products;
+  return new;
+end $$;
+
 -- Record the owner the first time a business gets an approved admin.
 CREATE OR REPLACE FUNCTION public.assign_business_owner()
 RETURNS trigger
@@ -158,8 +211,11 @@ BEGIN
   IF _approve AND coalesce(_role, '') NOT IN ('admin', 'seller') THEN
     RAISE EXCEPTION 'Недопустимая роль' USING errcode = '22023';
   END IF;
+  -- Admins review their own shop; the owner reviews every branch of the business.
   PERFORM 1 FROM public.profiles AS p
-   WHERE p.id = _profile_id AND p.status::text = 'pending' AND p.shop_id = v_shop_id
+   WHERE p.id = _profile_id AND p.status::text = 'pending'
+     AND (p.shop_id = v_shop_id
+          OR (public.is_business_owner() AND p.business_id = public.my_business_id()))
    FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Заявка не найдена или уже обработана' USING errcode = 'P0002';
@@ -212,7 +268,9 @@ BEGIN
     RAISE EXCEPTION 'Супер-администратора нельзя удалить из магазина' USING errcode = '42501';
   END IF;
   IF NOT public.is_super_admin() THEN
-    IF NOT public.is_shop_admin() OR v_target.shop_id IS DISTINCT FROM public.current_shop_id() THEN
+    IF NOT public.is_shop_admin()
+       OR (v_target.shop_id IS DISTINCT FROM public.current_shop_id()
+           AND NOT (public.is_business_owner() AND v_target.business_id = public.my_business_id())) THEN
       RAISE EXCEPTION 'Можно удалять только сотрудников своего магазина' USING errcode = '42501';
     END IF;
     IF v_target.id = public.business_owner_id(v_target.business_id) THEN

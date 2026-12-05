@@ -96,9 +96,6 @@ AS $$
   FROM public.shop_settings AS s
   WHERE pg_catalog.lower(pg_catalog.btrim(s.shop_name))
         = pg_catalog.lower(pg_catalog.btrim(_shop_name))
-    -- Only a business's main shop can be joined by name. Branches are opened
-    -- by their owner; a sign-up with a branch name hits the unique-name error.
-    AND s.shop_id = s.business_id
   LIMIT 1;
 $$;
 REVOKE ALL ON FUNCTION public.find_shop_id_by_name(text) FROM PUBLIC, anon, authenticated;
