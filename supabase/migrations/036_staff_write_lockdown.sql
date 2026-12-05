@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS public.security_audit_log (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Databases that ran an earlier draft of this migration lack the column.
+ALTER TABLE public.security_audit_log ADD COLUMN IF NOT EXISTS subject text;
+
 CREATE INDEX IF NOT EXISTS security_audit_log_shop_id_idx
   ON public.security_audit_log (shop_id, id DESC);
 
@@ -332,12 +335,14 @@ BEGIN
      AND NOT (n.key = ANY (v_price_fields));
 
   IF NOT v_wholesale THEN
-    -- The product form sends hidden prices back unchanged; 0 and NULL are the
-    -- same there. Any other difference is a price change.
+    -- The product form sends hidden prices back unchanged, except that it
+    -- saves 0 as NULL. NULL -> 0 is a real change: the price floor (034) is
+    -- coalesce(purchase_price_visible, purchase_price), so it would drop to 0.
     SELECT v_denied || coalesce(array_agg(f), ARRAY[]::text[])
       INTO v_denied
       FROM unnest(v_price_fields) AS f
-     WHERE coalesce((v_new ->> f)::numeric, 0) <> coalesce((v_old ->> f)::numeric, 0);
+     WHERE (v_new ->> f)::numeric IS DISTINCT FROM (v_old ->> f)::numeric
+       AND NOT ((v_old ->> f)::numeric = 0 AND v_new ->> f IS NULL);
     -- With a per-gram price the weight sets the total and the seller's price
     -- floor (034): zeroing the weight would zero the floor.
     IF NEW.weight IS DISTINCT FROM OLD.weight

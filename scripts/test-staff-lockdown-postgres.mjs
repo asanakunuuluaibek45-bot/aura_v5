@@ -106,6 +106,13 @@ pass(`schema.sql${liveOnlyMigrations.length ? " + live-only migrations" : ""} an
 const rerun = psql("", ["-f", "migrations/036_staff_write_lockdown.sql"])
 assert.equal(rerun.status, 0, `036 re-run: ${rerun.stderr}`)
 pass("migration 036 can be re-applied")
+// An earlier draft of 036 created the log without "subject"; re-applying must add it.
+sql("ALTER TABLE public.security_audit_log DROP COLUMN subject")
+const upgrade = psql("", ["-f", "migrations/036_staff_write_lockdown.sql"])
+assert.equal(upgrade.status, 0, `036 upgrade: ${upgrade.stderr}`)
+assert.equal(sql(`SELECT count(*) FROM information_schema.columns
+  WHERE table_name = 'security_audit_log' AND column_name = 'subject'`), "1")
+pass("re-applying 036 over its first draft adds the subject column")
 
 // Fixture data, written as the owner with triggers off.
 sql(`
@@ -186,6 +193,13 @@ mustPass(seller, `UPDATE public.products SET name = 'Кольцо с камне�
   client_op_id = gen_random_uuid()::text WHERE id = '${product}'`, "seller can still edit card fields")
 mustPass(seller, `UPDATE public.products SET purchase_price_visible = NULL, price_per_gram_purchase_visible = NULL
   WHERE id = '${zeroPriceProduct}'`, "hidden zero prices sent back as NULL are not a change")
+const floorProduct = "10000000-0000-4000-8000-000000000007"
+sql(`SET session_replication_role = replica;
+  INSERT INTO public.products (id, shop_id, business_id, current_location_shop_id, created_by, name, weight,
+    purchase_price, purchase_price_visible) VALUES
+  ('${floorProduct}', '${shop}', '${business}', '${shop}', '${admin}', 'Брошь', 1, 1000, NULL)`)
+mustFail(seller, `UPDATE public.products SET purchase_price_visible = 0 WHERE id = '${floorProduct}'`,
+  /цену продажи/, "seller cannot turn an empty sale price into 0 (floor falls back to the wholesale price)")
 mustFail(seller, `UPDATE public.products SET weight = 0, purchase_price_visible = 0
   WHERE id = '${perGramProduct}'`, /вес товара с ценой за грамм/,
   "seller cannot zero the weight (and so the price floor) of a per-gram product")
@@ -240,6 +254,9 @@ mustPass(sellerWholesale, `SELECT public.undo_action('${priceEdit}')`,
 mustPass(seller, `UPDATE public.products SET name = 'Подвеска-сердце' WHERE id = '${undoTarget}'`, "seller renames")
 mustPass(seller, `SELECT public.undo_action('${historyId(`entity_type='product' AND entity_id='${undoTarget}'`)}')`,
   "seller can still undo a plain card edit")
+mustPass(admin, `UPDATE public.products SET weight = 5 WHERE id = '${perGramProduct}'`, "admin changes a per-gram weight")
+mustFail(seller, `SELECT public.undo_action('${historyId(`entity_type='product' AND entity_id='${perGramProduct}'`)}')`,
+  /вес товара с ценой за грамм/, "seller cannot undo a weight change of a per-gram product")
 mustPass(admin, `SELECT public.undo_action('${historyId(`entity_type='product_create' AND entity_id='${undoTarget}'`)}')`,
   "admin can undo a product creation")
 
