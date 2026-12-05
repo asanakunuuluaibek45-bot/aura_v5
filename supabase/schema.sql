@@ -5154,3 +5154,4 @@ GRANT EXECUTE ON FUNCTION public.superadmin_update_marketplace_settings(text, uu
 \ir migrations/031_fiscal_receipt_default.sql
 \ir migrations/032_fast_branch_qr_scan.sql
 \ir migrations/033_persist_received_qr_identity.sql
+\ir migrations/036_staff_write_lockdown.sql

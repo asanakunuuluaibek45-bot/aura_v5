@@ -23,6 +23,7 @@
     "test:atomic:postgres": "node scripts/test-atomic-postgres.mjs",
     "test:branches": "node scripts/test-branch-access-postgres.mjs && node --experimental-strip-types --test tests/branch-access.test.mjs",
     "test:history:postgres": "node scripts/test-action-history-postgres.mjs",
+    "test:lockdown:postgres": "node scripts/test-staff-lockdown-postgres.mjs",
     "test:product-units": "node --max-old-space-size=64 scripts/check-product-unit-usage.mjs",
     "test:inventory-revision": "node --experimental-strip-types --test tests/inventory-revision.test.mjs tests/qr-code.test.mjs tests/revision-label-scan.test.mjs tests/revision-routing.test.mjs tests/scanner-overlay.test.mjs",
     "test:reports": "node --experimental-strip-types --test tests/sales-timeline.test.mjs",
