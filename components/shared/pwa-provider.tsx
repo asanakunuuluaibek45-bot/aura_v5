@@ -9,6 +9,7 @@ import { getSavedUserSession, saveUserSession } from "@/lib/local-db/db"
 import { updateSyncState } from "@/lib/local-db/sync-store"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
+import { handleStaleDeployment, isUserEditing } from "@/lib/stale-deployment"
 
 export function PwaProvider({ profile }: { profile?: Profile | null }) {
   useEffect(() => {
@@ -47,12 +48,37 @@ export function PwaProvider({ profile }: { profile?: Profile | null }) {
           })
           .catch(() => {})
       }
-    } else if ("serviceWorker" in navigator) {
+    }
+
+    // Android keeps an installed PWA alive in the background for days, so a
+    // check only at cold start misses new versions. Check on every return.
+    let registration: ServiceWorkerRegistration | null = null
+    let reloadWhenVisible = false
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return
+      if (reloadWhenVisible) {
+        window.location.reload()
+        return
+      }
+      if (navigator.onLine) registration?.update().catch(() => {})
+    }
+    // A server action from an old build fails after a deploy: reload instead
+    // of showing a cryptic error (errors handled in catch blocks use the same helper).
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (handleStaleDeployment(event.reason)) event.preventDefault()
+    }
+    if (!isDev) {
+      document.addEventListener("visibilitychange", onVisibility)
+      window.addEventListener("unhandledrejection", onUnhandledRejection)
+    }
+
+    if (!isDev && "serviceWorker" in navigator) {
       // updateViaCache: 'none' — сам файл sw.js никогда не берётся из HTTP-кэша,
       // поэтому новая версия приложения подхватывается сразу.
       navigator.serviceWorker
         .register("/sw.js", { scope: "/", updateViaCache: "none" })
         .then((reg) => {
+          registration = reg
           reg.update().catch(() => {})
 
           // Сохраняем кассу для офлайн-запуска, как только worker готов.
@@ -90,7 +116,15 @@ export function PwaProvider({ profile }: { profile?: Profile | null }) {
     const onControllerChange = () => {
       if (reloading || !hadController) return
       reloading = true
-      // Без автоматической перезагрузки: пользователь сам решает, когда обновить.
+      // Новая версия: перезагружаем сами, если это не помешает пользователю.
+      if (document.visibilityState === "hidden") {
+        reloadWhenVisible = true
+        return
+      }
+      if (!isUserEditing()) {
+        window.location.reload()
+        return
+      }
       toast.info("Доступна новая версия GOLDUCHET", {
         duration: Infinity,
         action: { label: "Обновить", onClick: () => window.location.reload() },
@@ -120,6 +154,8 @@ export function PwaProvider({ profile }: { profile?: Profile | null }) {
     }
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility)
+      window.removeEventListener("unhandledrejection", onUnhandledRejection)
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.removeEventListener("message", onSwMessage)
         navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange)

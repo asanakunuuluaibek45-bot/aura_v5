@@ -32,6 +32,7 @@ import {
   DialogTitle,
 } from "@/components/shared/ui/dialog"
 import { toast } from "sonner"
+import { handleStaleDeployment } from "@/lib/stale-deployment"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { BadgeCheck, LogOut, Package, UserCheck, UserX, Users, Wifi } from "lucide-react"
@@ -193,6 +194,7 @@ export function KabinetScreen({
         toast.success(ok)
         router.refresh()
       } catch (e) {
+        if (handleStaleDeployment(e)) return
         toast.error(e instanceof Error ? e.message : "Ошибка")
       }
     })

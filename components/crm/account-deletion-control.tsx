@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/shared/ui/dialog"
 import { toast } from "sonner"
+import { handleStaleDeployment } from "@/lib/stale-deployment"
 import { Trash2 } from "lucide-react"
 
 type Props = {
@@ -73,6 +74,7 @@ export function AccountDeletionControl({ profile }: Props) {
       window.location.replace(`/auth/login?accountDeleted=1${cleanupPending ? "&cleanupPending=1" : ""}`)
     } catch (error) {
       setDeleting(false)
+      if (handleStaleDeployment(error)) return
       toast.error(error instanceof Error ? error.message : "Не удалось удалить аккаунт")
     }
   }
