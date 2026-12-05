@@ -20,7 +20,7 @@ import { useRouter } from "next/navigation"
 import { InlineLoader } from "@/components/shared/ui/page-loader"
 import { CheckCircle2, ChevronDown, ChevronUp } from "lucide-react"
 import { formatSom } from "@/lib/format"
-import { validateProductPrices } from "@/lib/product-price-validation"
+import { LABEL_PRICE_MULTIPLIERS, validateProductPrices } from "@/lib/product-prices"
 
 export function ProductDialog({
   open,
@@ -73,17 +73,23 @@ export function ProductDialog({
     changePurchasePrice,
     changeGramPurchaseVisible,
     changePurchasePriceVisible,
+    labelMultiplier,
+    linkLabelPrice,
     requestArticle,
   } = useProductForm(open, product)
+  const [labelPercent, setLabelPercent] = useState("")
+  const labelPercentActive = labelMultiplier !== null
+    && !LABEL_PRICE_MULTIPLIERS.some((m) => m === labelMultiplier)
 
   // Ошибки цен показываем только после попытки сохранить, затем они гаснут по мере ввода.
   const [showPriceErrors, setShowPriceErrors] = useState(false)
-  const priceErrors = validateProductPrices(form, canSeePurchasePrice)
+  const priceErrors = validateProductPrices(form, canSeePurchasePrice, product)
 
   useEffect(() => {
     if (open) {
       setConsignmentChecked(Boolean(product?.consignment_operation_id))
       setShowPriceErrors(false)
+      setLabelPercent("")
     }
   }, [open, product])
 
@@ -163,6 +169,8 @@ export function ProductDialog({
       if (printAfterSave && !product) {
         skuAuto.current = true
         setForm(EMPTY_FORM)
+        linkLabelPrice(1)
+        setLabelPercent("")
         setConsignmentChecked(false)
         setExtraSectionOpen(false)
       } else {
@@ -316,8 +324,65 @@ export function ProductDialog({
           
           {/* Цена на этикетку */}
           <div className="grid gap-3 rounded-xl border border-border bg-muted/30 p-3">
-            <div className="text-sm font-medium">Цена на этикетку</div>
-            <p className="-mt-2 text-[11px] text-muted-foreground">Необязательно: печатается на бирке, можно оставить пустой.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-medium">Цена на этикетку</div>
+              {/* Быстрый расчёт от цены продажи; ручной ввод ниже отвязывает этикетку. */}
+              {canSeePurchasePrice && (
+                <div className="flex items-center gap-1" role="group" aria-label="Цена на этикетку от цены продажи">
+                  {LABEL_PRICE_MULTIPLIERS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        setLabelPercent("")
+                        linkLabelPrice(m)
+                      }}
+                      aria-pressed={labelMultiplier === m}
+                      className={cn(
+                        "h-7 rounded-md border px-2 font-mono text-xs transition-colors",
+                        labelMultiplier === m
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-background text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      ×{m}
+                    </button>
+                  ))}
+                  <label
+                    className={cn(
+                      "flex h-7 items-center rounded-md border pl-1.5 pr-1 font-mono text-xs",
+                      labelPercentActive
+                        ? "border-primary text-foreground"
+                        : "border-border bg-background text-muted-foreground",
+                    )}
+                  >
+                    +
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      placeholder="0"
+                      aria-label="Наценка к цене продажи, %"
+                      value={labelPercent}
+                      onChange={(e) => {
+                        setLabelPercent(e.target.value)
+                        const percent = Number(e.target.value)
+                        if (Number.isFinite(percent) && percent >= 0 && e.target.value !== "") {
+                          linkLabelPrice(1 + percent / 100)
+                        }
+                      }}
+                      className="w-9 bg-transparent text-right outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    %
+                  </label>
+                </div>
+              )}
+            </div>
+            <p className="-mt-2 text-[11px] text-muted-foreground">
+              {canSeePurchasePrice && labelMultiplier !== null
+                ? "Считается от цены продажи. Введите вручную, чтобы задать свою; можно оставить 0."
+                : "Необязательно: печатается на бирке, можно оставить пустой."}
+            </p>
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-2">
                 <Label htmlFor="p-gram-sale">За грамм (с)</Label>
