@@ -11,9 +11,13 @@ export type RemovalEntityType = (typeof REMOVAL_ENTITY_TYPES)[number]
 export function isRemovalEntity(type: ActionEntityType): type is RemovalEntityType {
   return (REMOVAL_ENTITY_TYPES as readonly string[]).includes(type)
 }
-/** Undo of sales and cash movements is administrator-only (enforced in the RPC). */
+/**
+ * Undo of sales, cash movements, rates and product creation (a hard delete) is
+ * administrator-only (enforced in undo_action, migration 036). Undoing a card
+ * edit that touched prices is checked by the database per employee.
+ */
 export function requiresAdminUndo(type: ActionEntityType) {
-  return type === "metal_rate" || type === "sale" || type === "cash_operation"
+  return type === "metal_rate" || type === "sale" || type === "cash_operation" || type === "product_create"
 }
 
 /** Public metadata only: the database never grants browser access to snapshots. */
@@ -62,6 +66,8 @@ export type SecurityAuditEntry = {
   operation: "UPDATE" | "DELETE"
   via: "direct" | "rpc"
   changed_fields: string[]
+  /** The record as it was: product name and SKU, receipt date and total… */
+  subject: string | null
   old_values: Record<string, unknown> | null
   new_values: Record<string, unknown> | null
   actor_name: string

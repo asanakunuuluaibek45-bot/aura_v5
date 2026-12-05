@@ -186,10 +186,13 @@ mustPass(seller, `UPDATE public.products SET name = 'Кольцо с камне�
   client_op_id = gen_random_uuid()::text WHERE id = '${product}'`, "seller can still edit card fields")
 mustPass(seller, `UPDATE public.products SET purchase_price_visible = NULL, price_per_gram_purchase_visible = NULL
   WHERE id = '${zeroPriceProduct}'`, "hidden zero prices sent back as NULL are not a change")
-mustPass(seller, `UPDATE public.products SET weight = 3, purchase_price_visible = 2250
-  WHERE id = '${perGramProduct}'`, "weight edit may recompute a per-gram sale price")
-mustFail(seller, `UPDATE public.products SET weight = 3, purchase_price_visible = 100
-  WHERE id = '${perGramProduct}'`, /purchase_price_visible/, "a recomputed total must match weight × per-gram price")
+mustFail(seller, `UPDATE public.products SET weight = 0, purchase_price_visible = 0
+  WHERE id = '${perGramProduct}'`, /вес товара с ценой за грамм/,
+  "seller cannot zero the weight (and so the price floor) of a per-gram product")
+mustFail(seller, `UPDATE public.products SET weight = 3 WHERE id = '${perGramProduct}'`, /weight/,
+  "seller cannot change the weight of a per-gram product")
+mustPass(seller, `UPDATE public.products SET weight = 2.5 WHERE id = '${zeroPriceProduct}'`,
+  "seller can still fix the weight of a fixed-price product")
 mustFail(seller, `SELECT public.delete_product('${deletableProduct}')`, /только администратор/,
   "seller cannot call delete_product")
 mustFail(seller, `INSERT INTO public.products (shop_id, business_id, current_location_shop_id, created_by, name,
@@ -213,6 +216,33 @@ mustPass(sellerAdd, `INSERT INTO public.products (shop_id, business_id, current_
   name, purchase_price, purchase_price_visible) VALUES ('${shop}', '${business}', '${shop}', '${sellerAdd}',
   'Новый', 100, 200)`, "seller with «Добавлять товары» can add a product")
 
+// --- 4b. Undo cannot be used to get around these rules ---------------------
+const historyId = (where) => sql(`SELECT id FROM public.action_history WHERE ${where} ORDER BY seq DESC LIMIT 1`)
+const undoTarget = "10000000-0000-4000-8000-000000000006"
+mustPass(admin, `INSERT INTO public.products (id, shop_id, business_id, current_location_shop_id, created_by, name,
+  purchase_price, purchase_price_visible) VALUES ('${undoTarget}', '${shop}', '${business}', '${shop}', '${admin}',
+  'Подвеска', 700, 1000)`, "admin adds a product")
+mustFail(seller, `SELECT public.undo_action('${historyId(`entity_type='product_create' AND entity_id='${undoTarget}'`)}')`,
+  /только администратор/, "seller cannot hard-delete a product by undoing its creation")
+assert.equal(sql(`SELECT count(*) FROM public.products WHERE id='${undoTarget}'`), "1")
+mustPass(admin, `UPDATE public.products SET purchase_price_visible = 5000, purchase_price = 4000
+  WHERE id = '${undoTarget}'`, "admin raises the prices")
+const priceEdit = historyId(`entity_type='product' AND entity_id='${undoTarget}'`)
+mustFail(seller, `SELECT public.undo_action('${priceEdit}')`, /цену продажи/,
+  "seller cannot roll back an admin price change through undo")
+mustFail(seller, `SELECT public.undo_edit_action('${priceEdit}')`, /permission denied/,
+  "the inner undo functions are not callable by staff")
+mustFail(seller, `SELECT public.undo_action_v40('${priceEdit}')`, /permission denied/,
+  "undo_action_v40 is not callable by staff")
+assert.equal(sql(`SELECT purchase_price_visible::int FROM public.products WHERE id='${undoTarget}'`), "5000")
+mustPass(sellerWholesale, `SELECT public.undo_action('${priceEdit}')`,
+  "seller with the wholesale permission may undo a price change")
+mustPass(seller, `UPDATE public.products SET name = 'Подвеска-сердце' WHERE id = '${undoTarget}'`, "seller renames")
+mustPass(seller, `SELECT public.undo_action('${historyId(`entity_type='product' AND entity_id='${undoTarget}'`)}')`,
+  "seller can still undo a plain card edit")
+mustPass(admin, `SELECT public.undo_action('${historyId(`entity_type='product_create' AND entity_id='${undoTarget}'`)}')`,
+  "admin can undo a product creation")
+
 // --- 5. Admin keeps direct control, and every change is logged ---------------
 mustPass(admin, `UPDATE public.sales SET total = 1400 WHERE id = '${sale}'`, "admin can correct a sale")
 mustPass(admin, `UPDATE public.cash_operations SET reason = 'Размен утром' WHERE id = '${cash}'`,
@@ -232,10 +262,13 @@ assert.equal(Number(saleEdit.old_values.total), 1500)
 assert.equal(Number(saleEdit.new_values.total), 1400)
 assert.equal(saleEdit.actor_id, admin)
 assert.equal(saleEdit.actor_name, "Админ")
+assert.match(saleEdit.subject, /^Чек \d\d\.\d\d\.\d{4} \d\d:\d\d · 1500 с$/)
+pass("log entries name what was changed")
 find((r) => r.table_name === "cash_operations" && r.changed_fields.includes("reason"),
   "admin cash edit is in the security log")
 find((r) => r.table_name === "products" && r.via === "direct" && r.actor_id === sellerWholesale
-  && r.changed_fields.includes("purchase_price_visible"), "seller price change is in the security log")
+  && r.changed_fields.includes("purchase_price_visible") && r.subject === "Кольцо с камнем",
+  "seller price change is in the security log, with the product name")
 find((r) => r.table_name === "products" && r.row_id === deletableProduct && r.via === "rpc",
   "product deletion is in the security log")
 assert.ok(!log.some((r) => r.row_id === soldProduct),

@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS public.security_audit_log (
   operation text NOT NULL CHECK (operation IN ('UPDATE', 'DELETE')),
   via text NOT NULL CHECK (via IN ('direct', 'rpc')),
   changed_fields text[] NOT NULL DEFAULT ARRAY[]::text[],
+  -- What was changed, as it looked before: product name and SKU, receipt
+  -- date and total, cash reason… so an entry is readable on its own.
+  subject text,
   old_values jsonb,
   new_values jsonb,
   actor_id uuid,
@@ -69,6 +72,7 @@ DECLARE
   v_actor uuid := auth.uid();
   v_actor_name text;
   v_actor_role text;
+  v_subject text;
   -- Product fields that matter for money and stock. Other card edits stay in
   -- action_history, which already records them for undo.
   v_product_fields constant text[] := ARRAY[
@@ -130,16 +134,25 @@ BEGIN
     v_new_values := NULL;
   END IF;
 
+  v_subject := left(CASE TG_TABLE_NAME
+    WHEN 'products' THEN concat_ws(' · ', v_old ->> 'name', v_old ->> 'sku')
+    WHEN 'sales' THEN concat_ws(' · ',
+      'Чек ' || to_char((v_old ->> 'created_at')::timestamptz AT TIME ZONE 'Asia/Bishkek', 'DD.MM.YYYY HH24:MI'),
+      to_char((v_old ->> 'total')::numeric, 'FM999999999990') || ' с', nullif(v_old ->> 'customer_name', ''))
+    WHEN 'sale_returns' THEN concat_ws(' · ', 'Возврат: ' || (v_old ->> 'item_name'), to_char((v_old ->> 'amount')::numeric, 'FM999999999990') || ' с')
+    WHEN 'cash_operations' THEN concat_ws(' · ', v_old ->> 'reason', to_char((v_old ->> 'amount')::numeric, 'FM999999999990') || ' с')
+  END, 200);
+
   SELECT nullif(btrim(p.full_name), ''), p.role::text
     INTO v_actor_name, v_actor_role
     FROM public.profiles p
    WHERE p.id = v_actor;
 
   INSERT INTO public.security_audit_log (
-    shop_id, table_name, row_id, operation, via, changed_fields,
+    shop_id, table_name, row_id, operation, via, changed_fields, subject,
     old_values, new_values, actor_id, actor_name, actor_role
   ) VALUES (
-    v_shop, TG_TABLE_NAME, nullif(v_row ->> 'id', '')::uuid, TG_OP, v_via, v_changed,
+    v_shop, TG_TABLE_NAME, nullif(v_row ->> 'id', '')::uuid, TG_OP, v_via, v_changed, v_subject,
     v_old_values, v_new_values, v_actor, coalesce(v_actor_name, 'Система'), v_actor_role
   );
   RETURN NULL;
@@ -230,6 +243,23 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 3. Products: enforce seller permissions in the database
 -- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.product_field_labels(_fields text[])
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path TO ''
+AS $$
+  SELECT string_agg(coalesce(
+    jsonb_build_object(
+      'purchase_price', 'оптовую цену', 'price_per_gram_purchase', 'оптовую цену за грамм',
+      'purchase_price_visible', 'цену продажи', 'price_per_gram_purchase_visible', 'цену продажи за грамм',
+      'weight', 'вес товара с ценой за грамм', 'status', 'статус', 'deleted_at', 'удаление',
+      'created_by', 'автора', 'shop_id', 'магазин', 'current_location_shop_id', 'филиал',
+      'business_id', 'бизнес', 'sku', 'артикул', 'article_prefix', 'артикул', 'article_seq', 'артикул'
+    ) ->> f, f), ', ')
+  FROM unnest(_fields) AS f
+$$;
+
 CREATE OR REPLACE FUNCTION public.guard_staff_product_write()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -302,31 +332,24 @@ BEGIN
      AND NOT (n.key = ANY (v_price_fields));
 
   IF NOT v_wholesale THEN
-    -- The product form sends hidden prices back unchanged (0 and NULL are the
-    -- same there) and recomputes totals from the per-gram price when the weight
-    -- changes. Allow exactly that; anything else is a price change.
-    IF coalesce(NEW.price_per_gram_purchase, 0) <> coalesce(OLD.price_per_gram_purchase, 0) THEN
-      v_denied := array_append(v_denied, 'price_per_gram_purchase');
-    END IF;
-    IF coalesce(NEW.price_per_gram_purchase_visible, 0) <> coalesce(OLD.price_per_gram_purchase_visible, 0) THEN
-      v_denied := array_append(v_denied, 'price_per_gram_purchase_visible');
-    END IF;
-    IF coalesce(NEW.purchase_price, 0) <> coalesce(OLD.purchase_price, 0)
-       AND NOT (coalesce(NEW.price_per_gram_purchase, 0) > 0
-                AND abs(coalesce(NEW.purchase_price, 0)
-                        - round(coalesce(NEW.weight, 0) * NEW.price_per_gram_purchase)) <= 1) THEN
-      v_denied := array_append(v_denied, 'purchase_price');
-    END IF;
-    IF coalesce(NEW.purchase_price_visible, 0) <> coalesce(OLD.purchase_price_visible, 0)
-       AND NOT (coalesce(NEW.price_per_gram_purchase_visible, 0) > 0
-                AND abs(coalesce(NEW.purchase_price_visible, 0)
-                        - round(coalesce(NEW.weight, 0) * NEW.price_per_gram_purchase_visible)) <= 1) THEN
-      v_denied := array_append(v_denied, 'purchase_price_visible');
+    -- The product form sends hidden prices back unchanged; 0 and NULL are the
+    -- same there. Any other difference is a price change.
+    SELECT v_denied || coalesce(array_agg(f), ARRAY[]::text[])
+      INTO v_denied
+      FROM unnest(v_price_fields) AS f
+     WHERE coalesce((v_new ->> f)::numeric, 0) <> coalesce((v_old ->> f)::numeric, 0);
+    -- With a per-gram price the weight sets the total and the seller's price
+    -- floor (034): zeroing the weight would zero the floor.
+    IF NEW.weight IS DISTINCT FROM OLD.weight
+       AND (coalesce(OLD.price_per_gram_purchase_visible, 0) > 0
+            OR coalesce(OLD.price_per_gram_purchase, 0) > 0) THEN
+      v_denied := array_append(v_denied, 'weight');
     END IF;
   END IF;
 
   IF cardinality(v_denied) > 0 THEN
-    RAISE EXCEPTION 'Недостаточно прав, чтобы изменить поля товара: %', array_to_string(v_denied, ', ')
+    RAISE EXCEPTION 'Недостаточно прав, чтобы изменить: % (поля: %)',
+      public.product_field_labels(v_denied), array_to_string(v_denied, ', ')
       USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
@@ -368,6 +391,70 @@ $$;
 
 REVOKE ALL ON FUNCTION public.delete_product(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.delete_product(uuid) TO authenticated;
+
+-- undo_action runs as the owner, so the product guard above never sees it.
+-- Apply the same rules at its entry point: undoing a product creation
+-- hard-deletes the product (admin-only, like delete_product; a seller could
+-- otherwise make scrap bought at the till disappear while the payout stays),
+-- and undoing a card edit may restore prices or a per-gram weight only for
+-- employees allowed to set them. Sale, cash and rate undo are already
+-- admin-only inside undo_action_v40.
+DO $$
+BEGIN
+  IF to_regprocedure('public.undo_action_unchecked(uuid)') IS NULL THEN
+    ALTER FUNCTION public.undo_action(uuid) RENAME TO undo_action_unchecked;
+  END IF;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.undo_action_unchecked(uuid) FROM PUBLIC, anon, authenticated;
+-- Only reachable through undo_action; never callable directly by staff.
+REVOKE ALL ON FUNCTION public.undo_action_v40(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.undo_edit_action(uuid) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.undo_action(_action_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+DECLARE
+  v_profile public.profiles%ROWTYPE;
+  v_action public.action_history%ROWTYPE;
+  v_product public.products%ROWTYPE;
+  v_denied text[];
+BEGIN
+  SELECT * INTO v_profile FROM public.profiles WHERE id = auth.uid();
+  IF FOUND AND v_profile.role::text NOT IN ('admin', 'super_admin') THEN
+    SELECT * INTO v_action FROM public.action_history
+     WHERE id = _action_id AND shop_id = public.current_shop_id();
+    IF FOUND AND v_action.entity_type = 'product_create' THEN
+      RAISE EXCEPTION 'Отменить добавление товара может только администратор' USING ERRCODE = '42501';
+    END IF;
+    IF FOUND AND v_action.entity_type = 'product'
+       AND NOT (coalesce(v_profile.can_manage_wholesale_price, false)
+                OR coalesce(v_profile.can_add_products, false)) THEN
+      SELECT * INTO v_product FROM public.products WHERE id = v_action.entity_id;
+      v_denied := ARRAY(
+        SELECT f FROM unnest(v_action.changed_fields) AS f
+         WHERE f IN ('purchase_price', 'price_per_gram_purchase',
+                     'purchase_price_visible', 'price_per_gram_purchase_visible')
+            OR (f = 'weight' AND (coalesce(v_product.price_per_gram_purchase_visible, 0) > 0
+                                  OR coalesce(v_product.price_per_gram_purchase, 0) > 0
+                                  OR coalesce((v_action.prev_state ->> 'price_per_gram_purchase_visible')::numeric, 0) > 0
+                                  OR coalesce((v_action.prev_state ->> 'price_per_gram_purchase')::numeric, 0) > 0))
+      );
+      IF cardinality(v_denied) > 0 THEN
+        RAISE EXCEPTION 'Недостаточно прав, чтобы отменить изменение: %', public.product_field_labels(v_denied)
+          USING ERRCODE = '42501';
+      END IF;
+    END IF;
+  END IF;
+  RETURN public.undo_action_unchecked(_action_id);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.undo_action(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.undo_action(uuid) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;

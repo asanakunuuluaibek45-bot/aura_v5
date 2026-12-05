@@ -57,13 +57,6 @@ function formatValue(value: unknown): string {
   return json.length > 60 ? `${json.slice(0, 60)}…` : json
 }
 
-function deletedSubject(entry: SecurityAuditEntry): string {
-  const old = entry.old_values ?? {}
-  const name = old.name ?? old.item_name ?? old.reason
-  const sum = old.total ?? old.amount
-  return [name, sum != null ? `${formatValue(sum)} с` : null].filter(Boolean).map(String).join(" · ") || "запись"
-}
-
 /** Read-only, admin-only log of changes to money and stock (migration 036). */
 export function SecurityAudit() {
   const [rows, setRows] = useState<SecurityAuditEntry[]>([])
@@ -71,21 +64,22 @@ export function SecurityAudit() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hasMore, setHasMore] = useState(false)
-  const nextPage = useRef(0)
+  const oldestId = useRef<number | null>(null)
   const requestId = useRef(0)
 
   const load = useCallback(async (reset: boolean) => {
     const id = ++requestId.current
-    const page = reset ? 0 : nextPage.current
+    const beforeId = reset ? null : oldestId.current
     setLoading(true)
     setError(null)
     try {
       if (!navigator.onLine) throw new Error("Для загрузки журнала нужен интернет.")
-      const result = await getSecurityAuditPage(page)
+      const result = await getSecurityAuditPage(beforeId)
       if (id !== requestId.current) return
       setRows((previous) => (reset ? result.items : [...previous, ...result.items]))
       setHasMore(result.hasMore)
-      nextPage.current = page + 1
+      const last = result.items.at(-1)
+      if (last) oldestId.current = last.id
     } catch (e) {
       if (id === requestId.current) setError(e instanceof Error ? e.message : "Не удалось загрузить журнал")
     } finally {
@@ -158,13 +152,12 @@ export function SecurityAudit() {
                         {bypass && <Badge variant="destructive">В обход кассы</Badge>}
                         <span className="ml-auto text-xs text-muted-foreground">{formatTime(entry.created_at)}</span>
                       </div>
+                      {entry.subject && <p className="mt-0.5 break-words text-xs">{entry.subject}</p>}
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {entry.actor_name}
                         {entry.via === "rpc" ? " · операция приложения" : ""}
                       </p>
-                      {entry.operation === "DELETE" ? (
-                        <p className="mt-1 text-xs">{deletedSubject(entry)}</p>
-                      ) : (
+                      {entry.operation === "DELETE" ? null : (
                         <ul className="mt-1 space-y-0.5 text-xs">
                           {entry.changed_fields.map((field) => (
                             <li key={field} className="break-words">
