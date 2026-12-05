@@ -29,6 +29,7 @@ const defaults: WebMetadata = {
     defaultReceiptType: "ask",
     shopAddress: "",
     sellerDiscountBelowVisiblePercent: 0,
+    ownerId: null,
   },
   publicStorefrontState: { enabled: true, canToggle: false },
 }

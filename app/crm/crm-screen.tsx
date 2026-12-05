@@ -75,6 +75,7 @@ export async function CrmScreen({ screen }: { screen: ScreenId }) {
           defaultReceiptType: "fiscal",
           shopAddress: "",
           sellerDiscountBelowVisiblePercent: 0,
+          ownerId: null,
         }}
         cash={{ operations: [], presets: [] }}
         supplierDebts={{ operations: [], suppliers: [], profiles: [] }}
