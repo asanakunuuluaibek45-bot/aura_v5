@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useOnline } from "@/hooks/use-online"
 import type { Profile } from "@/lib/types"
 import { deleteMyAccount } from "@/app/actions/account"
 import { purgeDeletedAccountData } from "@/lib/local-db/device-logout"
@@ -26,6 +27,7 @@ export function AccountDeletionControl({ profile }: Props) {
   const [open, setOpen] = useState(false)
   const [warningStep, setWarningStep] = useState<1 | 2>(1)
   const [deleting, setDeleting] = useState(false)
+  const connected = useOnline()
   const isApprovedAdmin = profile?.role === "admin" && profile.status === "approved"
   const isApprovedSeller = profile?.role === "seller" && profile.status === "approved"
 
@@ -47,6 +49,10 @@ export function AccountDeletionControl({ profile }: Props) {
       return
     }
 
+    if (!navigator.onLine) {
+      toast.error("Удалить аккаунт можно только с интернетом")
+      return
+    }
     setDeleting(true)
     try {
       const result = await deleteMyAccount()
@@ -85,6 +91,8 @@ export function AccountDeletionControl({ profile }: Props) {
         type="button"
         variant="outline"
         className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+        disabled={!connected}
+        title={connected ? undefined : "Удаление аккаунта доступно только с интернетом"}
         onClick={() => {
           setWarningStep(1)
           setOpen(true)
@@ -116,7 +124,7 @@ export function AccountDeletionControl({ profile }: Props) {
               type="button"
               variant="destructive"
               onClick={() => void confirmDeletion()}
-              disabled={deleting}
+              disabled={deleting || !connected}
             >
               {deleting
                 ? "Удаляем…"

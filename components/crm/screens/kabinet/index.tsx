@@ -39,7 +39,7 @@ import { BadgeCheck, LogOut, Package, UserCheck, UserX, Users, Wifi } from "luci
 import { createClient } from "@/lib/supabase/client"
 import { logoutDeviceAccount } from "@/lib/local-db/device-logout"
 import { UnsyncedLogoutError } from "@/lib/offline-policy"
-import { getUnresolvedOutboxOperationCount } from "@/lib/local-db/outbox"
+import { getOutboxStatusSummary } from "@/lib/local-db/outbox"
 import { syncEngine } from "@/lib/sync/sync-engine"
 import { ActionHistory } from "./action-history"
 import { SecurityAudit } from "./security-audit"
@@ -108,19 +108,29 @@ export function KabinetScreen({
     if (loggingOut) return
     setLoggingOut(true)
 
-    let pendingOperations = 0
+    // Logout needs the internet: local changes must reach the server first,
+    // otherwise they stay on the device after re-login and the data diverges.
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setLoggingOut(false)
+      toast.error("Нет интернета", {
+        description: "Выйти можно только с интернетом, после отправки всех изменений на сервер.",
+      })
+      return
+    }
+
+    let summary: Awaited<ReturnType<typeof getOutboxStatusSummary>>
     try {
-      pendingOperations = await getUnresolvedOutboxOperationCount()
-      if (!discardUnsynced && pendingOperations > 0 && typeof navigator !== "undefined" && navigator.onLine) {
+      summary = await getOutboxStatusSummary()
+      if (summary.pendingCount > 0) {
         try {
           await Promise.race([
             syncEngine.flushOutbox({ forceRetry: true }),
-            new Promise<void>((resolve) => setTimeout(resolve, 3000)),
+            new Promise<void>((resolve) => setTimeout(resolve, 15000)),
           ])
         } catch {
-          // Keep the session if the server cannot confirm a queued operation.
+          // Checked below: anything still queued keeps the session.
         }
-        pendingOperations = await getUnresolvedOutboxOperationCount()
+        summary = await getOutboxStatusSummary()
       }
     } catch (error) {
       console.error("[Logout] Failed to verify queued changes:", error)
@@ -131,10 +141,21 @@ export function KabinetScreen({
       return
     }
 
-    if (pendingOperations > 0 && !discardUnsynced) {
-      setDiscardCount(pendingOperations)
+    // Changes that can still be sent always block logout: wait for sync.
+    if (summary.pendingCount > 0) {
+      setDiscardCount(null)
       setLoggingOut(false)
-      toast.error("Выход остановлен: есть несинхронизированные изменения", {
+      toast.error(`Изменения ещё не отправлены: ${summary.pendingCount}`, {
+        description: "Дождитесь синхронизации и попробуйте выйти снова.",
+      })
+      return
+    }
+    // Only operations the server permanently rejected may be discarded,
+    // and only after a separate explicit warning.
+    if (summary.needsAttentionCount > 0 && !discardUnsynced) {
+      setDiscardCount(summary.needsAttentionCount)
+      setLoggingOut(false)
+      toast.error("Выход остановлен: сервер отклонил часть изменений", {
         description: "Подтвердите отдельное предупреждение, только если согласны потерять эти данные.",
       })
       return
@@ -519,6 +540,8 @@ export function KabinetScreen({
           <Button
             variant="outline"
             className="w-full gap-2 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto"
+            disabled={!connected}
+            title={connected ? undefined : "Выход доступен только с интернетом"}
             onClick={() => { setDiscardCount(null); setLogoutOpen(true) }}
           >
             <LogOut className="h-4 w-4" />
@@ -526,6 +549,11 @@ export function KabinetScreen({
           </Button>
         </div>
         <AccountDeletionControl profile={profile} />
+        {!connected && (
+          <p className="text-center text-xs text-muted-foreground">
+            Выход и удаление аккаунта доступны только с интернетом: сначала все изменения отправляются на сервер.
+          </p>
+        )}
       </section>
 
       <Dialog open={logoutOpen} onOpenChange={(open) => !loggingOut && setLogoutOpen(open)}>
@@ -534,8 +562,8 @@ export function KabinetScreen({
             <DialogTitle>{discardCount !== null ? "Данные будут стёрты навсегда" : "Выйти из учётной записи?"}</DialogTitle>
             <DialogDescription>
               {discardCount !== null
-                ? `Не синхронизировано операций: ${discardCount}. Эти данные будут стёрты навсегда и не попадут на сервер. Восстановить их будет невозможно. Вы согласны удалить их и выйти?`
-                : "Локальные данные и кэш будут очищены. Для повторного входа нужен интернет."}
+                ? `Сервер отклонил операций: ${discardCount}. Эти данные будут стёрты навсегда и не попадут на сервер. Восстановить их будет невозможно. Вы согласны удалить их и выйти?`
+                : "Сначала все изменения будут отправлены на сервер, затем локальные данные и кэш очистятся."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col gap-2 sm:flex-row sm:gap-2">
@@ -546,7 +574,7 @@ export function KabinetScreen({
               variant="destructive"
               className="gap-2"
               onClick={() => void handleLogout(discardCount !== null)}
-              disabled={loggingOut}
+              disabled={loggingOut || !connected}
             >
               <LogOut className="h-4 w-4" />
               {loggingOut ? "Выходим…" : discardCount !== null ? "Стереть данные и выйти" : "Выйти"}
