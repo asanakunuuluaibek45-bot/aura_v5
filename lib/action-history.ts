@@ -47,3 +47,24 @@ export type UndoRemovalResult = {
 }
 
 export type UndoActionResult = UndoEditResult | UndoRemovalResult
+export const SECURITY_AUDIT_PAGE_SIZE = 20
+
+/**
+ * One row of security_audit_log (migration 036): an UPDATE or DELETE of a sale,
+ * return, cash operation or a product's money/stock fields. Admin-only.
+ * via = "direct": the row was written through the API under the employee's
+ * own rights; "rpc": by an application operation (sale, return, undo…).
+ */
+export type SecurityAuditEntry = {
+  id: number
+  table_name: "sales" | "sale_returns" | "cash_operations" | "products"
+  row_id: string | null
+  operation: "UPDATE" | "DELETE"
+  via: "direct" | "rpc"
+  changed_fields: string[]
+  old_values: Record<string, unknown> | null
+  new_values: Record<string, unknown> | null
+  actor_name: string
+  actor_role: string | null
+  created_at: string
+}

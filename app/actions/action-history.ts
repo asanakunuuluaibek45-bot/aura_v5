@@ -1,11 +1,13 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { requireApprovedContext } from "@/lib/supabase/request-context"
+import { requireAdminContext, requireApprovedContext } from "@/lib/supabase/request-context"
 import {
   ACTION_HISTORY_LIMIT,
   ACTION_HISTORY_PAGE_SIZE,
+  SECURITY_AUDIT_PAGE_SIZE,
   type ActionHistoryItem,
+  type SecurityAuditEntry,
   type UndoActionResult,
 } from "@/lib/action-history"
 
@@ -96,4 +98,36 @@ export async function undoAction(actionId: string): Promise<UndoActionResult> {
     revalidatePath(path)
   }
   return result
+}
+
+/** Admin-only security log (migration 036), newest first. */
+export async function getSecurityAuditPage(page: number): Promise<{
+  items: SecurityAuditEntry[]
+  hasMore: boolean
+}> {
+  if (!Number.isInteger(page) || page < 0 || page > 500) {
+    throw new Error("Некорректный номер страницы журнала")
+  }
+  const { supabase, shopId } = await requireAdminContext()
+  if (!shopId) return { items: [], hasMore: false }
+
+  const offset = page * SECURITY_AUDIT_PAGE_SIZE
+  // One extra row tells whether another page exists.
+  const { data, error } = await supabase
+    .from("security_audit_log")
+    .select("id, table_name, row_id, operation, via, changed_fields, old_values, new_values, actor_name, actor_role, created_at")
+    .eq("shop_id", shopId)
+    .order("id", { ascending: false })
+    .range(offset, offset + SECURITY_AUDIT_PAGE_SIZE)
+  if (error) {
+    if (["42P01", "PGRST205"].includes(error.code ?? "")) {
+      throw new Error("Журнал безопасности ещё не настроен. Примените миграцию supabase/migrations/036_staff_write_lockdown.sql.")
+    }
+    throw new Error(`Не удалось загрузить журнал безопасности: ${error.message}`)
+  }
+  const rows = (data ?? []) as SecurityAuditEntry[]
+  return {
+    items: rows.slice(0, SECURITY_AUDIT_PAGE_SIZE),
+    hasMore: rows.length > SECURITY_AUDIT_PAGE_SIZE,
+  }
 }
