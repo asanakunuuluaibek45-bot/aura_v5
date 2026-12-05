@@ -1,5 +1,6 @@
 import { connectDejen, printDejenRaster, DEJEN_OPTIONAL_SERVICES, type DejenPrinterInfo, type DejenModelName } from "./dejen"
 import { dejenContentLeftPx, dejenPageWidthPx } from "./dejen-protocol.mjs"
+import { connectPuqu, printPuquRaster, PUQU_OPTIONAL_SERVICES, type PuquPrinterInfo } from "./puqu"
 import { isStaleBluetoothLinkError } from "./printer-errors"
 
 /**
@@ -43,8 +44,17 @@ export type DejenPrinterProfile = CommonPrinterProfile & {
   /** Printable page width; content is placed at the left edge of this page. */
   printableWidthMm?: number
 }
-export type PrinterProfile = NiimbotPrinterProfile | DejenPrinterProfile
-type IdentifiedPrinter = { profile: PrinterProfile; printer: NiimbotPrinterInfo | DejenPrinterInfo }
+export type PuquPrinterProfile = CommonPrinterProfile & {
+  driver: "puqu"
+  dpi: 203
+  density: number
+  maxWidthMm: number
+}
+export type PrinterProfile = NiimbotPrinterProfile | DejenPrinterProfile | PuquPrinterProfile
+type IdentifiedPrinter = { profile: PrinterProfile; printer: NiimbotPrinterInfo | DejenPrinterInfo | PuquPrinterInfo }
+/** Drivers in this app (not the external Niimbot bundle) that own their BLE session. */
+const ownsBleSession = (profile: PrinterProfile): profile is DejenPrinterProfile | PuquPrinterProfile =>
+  profile.driver === "dejen" || profile.driver === "puqu"
 
 const makeProfile = (
   profile: Omit<NiimbotPrinterProfile, "label_type" | "speed"> & Partial<Pick<NiimbotPrinterProfile, "label_type" | "speed">>,
@@ -65,6 +75,9 @@ export const PRINTER_PROFILES: PrinterProfile[] = [
   // The BLE driver requires the actual DPI/head-width reply before printing.
   { driver: "dejen", key: "dejen-dp30p", modelName: "DP30P", displayName: "Dejen DP30P", dpi: 300, density: 3, printheadPx: 945, maxWidthMm: 80, printableWidthMm: 72, driverDocumented: false, supportsDirectBluetooth: true, defaultLabelKey: "T30x25_horizontal" },
   { driver: "dejen", key: "dejen-dp27p", modelName: "DP27P", displayName: "Dejen DP27P", dpi: 300, density: 3, printheadPx: 567, maxWidthMm: 48, driverDocumented: false, supportsDirectBluetooth: true, defaultLabelKey: "T25x30_45" },
+  // Q00/P1L protocol (203 dpi, 384-dot head). Other PUQU series that answer
+  // with 300 dpi are refused at connect time instead of printing mis-scaled.
+  { driver: "puqu", key: "puqu", displayName: "PUQU (Q00 / P1L / Q-серия)", dpi: 203, density: 3, printheadPx: 384, maxWidthMm: 48, driverDocumented: false, supportsDirectBluetooth: true, defaultLabelKey: "T25x30_45" },
 ]
 
 export const NIIMBOT_MODEL: PrinterProfile = PRINTER_PROFILES[0]
@@ -190,7 +203,7 @@ export function subscribeToPrinterConnection(listener: (snapshot: PrinterConnect
 export function savePrinterModelKey(key: string) {
   const profile = getPrinterProfile(key)
   const previous = getPrinterProfile(readStoredPrinterModel())
-  const resetDevice = previous.key !== profile.key && (previous.driver === "dejen" || profile.driver === "dejen")
+  const resetDevice = previous.key !== profile.key && (ownsBleSession(previous) || ownsBleSession(profile))
   if (resetDevice) {
     const old = activePrinterDevice
     if (old && disconnectListener) old.removeEventListener?.("gattserverdisconnected", disconnectListener)
@@ -429,7 +442,9 @@ function requestPrinterFromGesture(profileKey: string): Promise<BluetoothDeviceL
   const bluetooth = getBluetoothAccess()
   const options = profile.driver === "dejen"
     ? { filters: [{ namePrefix: profile.modelName }], optionalServices: DEJEN_OPTIONAL_SERVICES }
-    : { filters: profile.name_prefixes.map((namePrefix) => ({ namePrefix })), optionalServices: ["e7810a71-73ae-499d-8c15-faa9aef0c3f2"] }
+    : profile.driver === "puqu"
+      ? { acceptAllDevices: true, optionalServices: PUQU_OPTIONAL_SERVICES }
+      : { filters: profile.name_prefixes.map((namePrefix) => ({ namePrefix })), optionalServices: ["e7810a71-73ae-499d-8c15-faa9aef0c3f2"] }
   const selection = bluetooth.requestDevice(options)
   // The operation queue may still be finishing a previous operation.
   void selection.catch(() => undefined)
@@ -538,6 +553,14 @@ async function identifyPrinterOperation(
       return { profile: selected, printer: session.info }
     }, selection)
   }
+  if (selected.driver === "puqu") {
+    return withPrinterDeviceSelection(selected.key, mode, async () => {
+      const session = await connectPuqu()
+      savePrinterModelKey(selected.key)
+      publishPrinterSnapshot({ status: "connected", modelKey: selected.key, error: null })
+      return { profile: selected, printer: session.info }
+    }, selection)
+  }
   const api = await loadNiimbot()
   return withPrinterDeviceSelection(selected.key, mode, async () => {
     if (mode === "choose" || niimbotLinkStale) await resetNiimbotLink(api)
@@ -551,7 +574,7 @@ async function identifyPrinterOperation(
     }
     niimbotLinkStale = false
     const printer = api.printer ?? info
-    const matches = PRINTER_PROFILES.filter((profile): profile is NiimbotPrinterProfile => profile.driver !== "dejen" && profile.supportedIds.includes(printer.modelId))
+    const matches = PRINTER_PROFILES.filter((profile): profile is NiimbotPrinterProfile => !ownsBleSession(profile) && profile.supportedIds.includes(printer.modelId))
     const profile = matches.find((item) => item.key === selected.key) ?? (matches.length === 1 ? matches[0] : undefined)
     if (!profile) {
       throw new Error(`Принтер ответил ID ${printer.modelId}, но модель неоднозначна или не входит в список. Выберите модель вручную.`)
@@ -580,7 +603,7 @@ export function changePrinterDevice(profileKey: string): Promise<IdentifiedPrint
     await selection
     clearSavedPrinterDevice()
     try {
-      if (getPrinterProfile(profileKey).driver === "dejen") {
+      if (ownsBleSession(getPrinterProfile(profileKey))) {
         if (activePrinterDevice && disconnectListener) activePrinterDevice.removeEventListener?.("gattserverdisconnected", disconnectListener)
         disconnectListener = null
         activePrinterDevice?.gatt?.disconnect?.()
@@ -739,7 +762,7 @@ export function canvasToLabelDataUrl(
  * протокола 3 (см. docs/protocol-v4.md драйвера). task "v4": ширина этикетки.
  */
 export function getPageWidthPx(model: PrinterProfile, contentW: number): number {
-  if (model.driver === "dejen" || model.task !== "b1") return contentW
+  if (model.driver === "dejen" || model.driver === "puqu" || model.task !== "b1") return contentW
   const head = Math.floor(model.printheadPx / 8) * 8
   return Math.max(head, Math.ceil(contentW / 8) * 8)
 }
@@ -779,6 +802,26 @@ export async function printCanvas(
         model: model.modelName, copies: opts.copies ?? 1, density: opts.density ?? model.density,
         onProgress: opts.onProgress,
       }),
+    ))
+    return
+  }
+  if (model.driver === "puqu") {
+    // 203 dpi matches the canvas, so the label is sent 1:1 at its own width.
+    const width = sizeDef.w_px
+    const height = sizeDef.h_px
+    if (width > model.printheadPx) throw new Error("Печатная область шире печатающей головки " + model.displayName)
+    const buffer = document.createElement("canvas")
+    buffer.width = width
+    buffer.height = height
+    const context = buffer.getContext("2d", { willReadFrequently: true })
+    if (!context) throw new Error("Не удалось подготовить растр PUQU")
+    context.imageSmoothingEnabled = false
+    context.fillStyle = "#fff"
+    context.fillRect(0, 0, width, height)
+    context.drawImage(source, 0, 0, width, height)
+    const rgba = context.getImageData(0, 0, width, height).data
+    await enqueuePrinterOperation(() => withPrinterDeviceSelection(model.key, "remembered", () =>
+      printPuquRaster(rgba, width, height, { copies: opts.copies ?? 1, onProgress: opts.onProgress }),
     ))
     return
   }
@@ -865,7 +908,7 @@ export async function printCanvas(
 export async function printPrinterTestLabel(profileKey: string) {
   if (typeof document === "undefined") throw new Error("Тестовая печать доступна только в браузере.")
   const profile = getPrinterProfile(profileKey)
-  const size = profile.key === "b3s" || profile.driver === "dejen" ? LABEL_SIZES[profile.defaultLabelKey] : LABEL_SIZES.T12x30_d11
+  const size = profile.key === "b3s" || ownsBleSession(profile) ? LABEL_SIZES[profile.defaultLabelKey] : LABEL_SIZES.T12x30_d11
   if (profile.supportsDirectBluetooth === false) {
     throw new Error(`${profile.displayName}: прямое Bluetooth-подключение не поддерживается.`)
   }

@@ -78,6 +78,12 @@ function harness({ apple = true, getDevices = false } = {}) {
     // Run driver cooldowns immediately, but keep window retry timers inspectable.
     setTimeout(fn) { fn() }, CustomEvent: class {},
     DEJEN_OPTIONAL_SERVICES: ["dejen-service"],
+    PUQU_OPTIONAL_SERVICES: ["puqu-service"],
+    async connectPuqu() {
+      const chosen = await bluetooth.requestDevice({})
+      await chosen.gatt.connect()
+      return { info: { name: chosen.name, dpi: 203, printheadPx: 384 } }
+    },
   })
   vm.runInContext(stripTypeScriptTypes(`${errors}\n${source}`, { mode: "strip" }) + `
     globalThis.subject = {
@@ -230,4 +236,17 @@ test("actual editor reconnect handler displays chooser cancellation without prin
   await hook.handleReconnect()
   assert.match(toasts[0], /Принтер не выбран/)
   assert.equal(h.calls.print, 0)
+})
+
+test("PUQU chooser lists all devices with PUQU services and reuses the chosen device", async () => {
+  const h = harness()
+  const pending = h.identifyPrinter("puqu")
+  assert.equal(h.calls.chooser, 1)
+  assert.equal(h.calls.options.acceptAllDevices, true)
+  assert.deepEqual([...h.calls.options.optionalServices], ["puqu-service"])
+  const result = await pending
+  assert.equal(h.calls.chooser, 1, "driver must consume the chosen device, not open a second dialog")
+  assert.equal(result.profile.key, "puqu")
+  assert.equal(h.getPrinterConnectionSnapshot().status, "connected")
+  assert.equal(h.calls.disconnect, 0, "Niimbot driver must not be touched for PUQU")
 })
