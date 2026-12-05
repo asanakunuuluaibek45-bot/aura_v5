@@ -72,12 +72,15 @@ test("product image paths are restricted to this shop and this Supabase project"
 
 test("Auth deletion is server-only and the native action is explicitly allowlisted", () => {
   const action = read("app/actions/account.ts")
+  const adminClient = read("lib/supabase/admin.ts")
   const contract = read("lib/native-action-contract.mjs")
   const route = read("app/api/native-actions/route.ts")
 
-  assert.match(action, /SUPABASE_SERVICE_ROLE_KEY/)
-  assert.match(action, /auth\.admin\.deleteUser/)
-  assert.doesNotMatch(action, /NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/)
+  assert.match(action, /from "@\/lib\/supabase\/admin"/)
+  assert.match(adminClient, /SUPABASE_SERVICE_ROLE_KEY/)
+  assert.match(adminClient, /auth\.admin\.deleteUser/)
+  assert.doesNotMatch(adminClient, /NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/)
+  assert.doesNotMatch(adminClient, /^["']use client["']/m)
   assert.match(contract, /account:\s*\["deleteMyAccount"\]/)
   assert.match(route, /body\.module === "account" && body\.action === "deleteMyAccount"/)
 })

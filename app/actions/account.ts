@@ -1,6 +1,6 @@
 "use server"
 
-import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js"
+import { createAdminClient, deleteAuthUser } from "@/lib/supabase/admin"
 import { getRequestCrmContext } from "@/lib/supabase/request-context"
 import {
   buildAccountDeletionPlan,
@@ -11,21 +11,6 @@ import {
 const STORAGE_BUCKET = "product-images"
 const STORAGE_PAGE_SIZE = 1000
 const STORAGE_DELETE_BATCH_SIZE = 100
-
-function createAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!supabaseUrl || !serviceRoleKey) {
-    throw new Error("Удаление аккаунта пока не настроено на сервере. Обратитесь к администратору.")
-  }
-  return createSupabaseAdminClient(supabaseUrl, serviceRoleKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-      detectSessionInUrl: false,
-    },
-  })
-}
 
 async function listShopStoragePaths(
   storage: ReturnType<ReturnType<typeof createAdminClient>["storage"]["from"]>,
@@ -72,16 +57,6 @@ async function removeStoragePaths(
     const { error } = await storage.remove(uniquePaths.slice(index, index + STORAGE_DELETE_BATCH_SIZE))
     if (error) throw new Error("Не удалось удалить фотографии магазина. Повторите попытку.")
   }
-}
-
-async function deleteAuthUser(admin: ReturnType<typeof createAdminClient>, userId: string) {
-  const { error } = await admin.auth.admin.deleteUser(userId)
-  if (!error) return
-
-  // An earlier retry may already have deleted this related user.
-  const { data, error: lookupError } = await admin.auth.admin.getUserById(userId)
-  if ((!lookupError && !data.user) || lookupError?.status === 404) return
-  throw new Error("Не удалось удалить связанный аккаунт. Повторите попытку.")
 }
 
 export async function deleteMyAccount(): Promise<{

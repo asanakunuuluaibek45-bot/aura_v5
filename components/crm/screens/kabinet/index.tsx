@@ -202,6 +202,9 @@ export function KabinetScreen({
   const onlineCount = data.team.filter(isOnline).length + 1 // включая текущего пользователя
   const adminRequests = data.requests.filter((p) => p.requested_role === "admin")
   const otherRequests = data.requests.filter((p) => p.requested_role !== "admin")
+  const isOwner = !isSuper && data.ownerId === profile.id
+  // Администраторов одобряет и удаляет только владелец; владельца — никто, кроме супер-админа.
+  const canApproveRole = (role: string | null | undefined) => isSuper || isOwner || role !== "admin"
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-5 px-1 sm:px-2">
@@ -273,7 +276,7 @@ export function KabinetScreen({
             </div>
           )}
 
-          {isSuper && (
+          {isAdmin && (
             <Card className="min-w-0">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Заявки на доступ</CardTitle>
@@ -295,7 +298,8 @@ export function KabinetScreen({
                           <Button
                             size="sm"
                             className="min-w-0 whitespace-nowrap px-3"
-                            disabled={pending || !connected}
+                            disabled={pending || !connected || !canApproveRole(r.requested_role)}
+                            title={canApproveRole(r.requested_role) ? undefined : "Администраторов одобряет только владелец магазина"}
                             onClick={() =>
                               run(
                                 () => approveRequest(r.id, r.requested_role === "admin" ? "admin" : "seller"),
@@ -310,7 +314,7 @@ export function KabinetScreen({
                             size="sm"
                             variant="outline"
                             className="min-w-0 whitespace-nowrap bg-transparent px-3 text-destructive"
-                            disabled={pending || !connected}
+                            disabled={pending || !connected || !canApproveRole(r.requested_role)}
                             onClick={() => run(() => rejectRequest(r.id), "Заявка отклонена")}
                           >
                             <UserX className="mr-1.5 h-3.5 w-3.5 shrink-0" />
@@ -477,7 +481,7 @@ export function KabinetScreen({
             <Card className="min-w-0">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">
-                  {isSuper ? "Персонал магазина" : "Мои продавцы"} · {data.team.length}
+                  {isSuper || isOwner || admins.length > 0 ? "Персонал магазина" : "Мои продавцы"} · {data.team.length}
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -491,7 +495,7 @@ export function KabinetScreen({
                         member={m}
                         busy={pending || !connected}
                         canEditRate={isSuper || m.role === "seller"}
-                        canDelete={isSuper || m.role === "seller"}
+                        canDelete={isSuper || (m.id !== data.ownerId && (m.role === "seller" || isOwner))}
                         canEditPermissions={m.role === "seller"}
                         onPermissions={(id, permissions) => run(() => setSellerPermissions(id, permissions), "Права продавца обновлены")}
                         onDelete={(id) => run(() => removeMember(id), "Сотрудник удалён")}
