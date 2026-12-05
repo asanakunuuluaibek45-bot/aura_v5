@@ -1,10 +1,10 @@
 import type { Product } from "@/lib/types"
 
 export const PRICE_SOURCES = [
-  { key: "sale_price", label: "Цена продажи (цена на этикетку)", perGram: false, purchase: false },
-  { key: "price_per_gram_sale", label: "Цена за грамм", perGram: true, purchase: false },
-  { key: "purchase_price_visible", label: "Цена закупки для продавца", perGram: false, purchase: true },
-  { key: "price_per_gram_purchase_visible", label: "Цена закупки для продавца за грамм", perGram: true, purchase: true },
+  { key: "sale_price", label: "Цена на этикетку", perGram: false, purchase: false },
+  { key: "price_per_gram_sale", label: "Цена на этикетку за грамм", perGram: true, purchase: false },
+  { key: "purchase_price_visible", label: "Цена продажи (для продавца)", perGram: false, purchase: true },
+  { key: "price_per_gram_purchase_visible", label: "Цена продажи за грамм (для продавца)", perGram: true, purchase: true },
 ] as const
 
 /** Валюты СНГ и основные мировые. SOM — базовая (цены в базе в сомах). */

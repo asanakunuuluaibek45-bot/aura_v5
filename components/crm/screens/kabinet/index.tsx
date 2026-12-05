@@ -11,6 +11,7 @@ import {
   setDefaultReceiptType,
   setSellerDiscountBelowVisiblePercent,
   setMemberBonusRate,
+  setSellerPermissions,
   resetBonusPoints,
   setBonusPoints,
   touchPresence,
@@ -483,6 +484,8 @@ export function KabinetScreen({
                         busy={pending || !connected}
                         canEditRate={isSuper || m.role === "seller"}
                         canDelete={isSuper || m.role === "seller"}
+                        canEditPermissions={m.role === "seller"}
+                        onPermissions={(id, permissions) => run(() => setSellerPermissions(id, permissions), "Права продавца обновлены")}
                         onDelete={(id) => run(() => removeMember(id), "Сотрудник удалён")}
                         onRate={(id, rate) => run(() => setMemberBonusRate(id, rate), "Процент бонусов обновлён")}
                       />

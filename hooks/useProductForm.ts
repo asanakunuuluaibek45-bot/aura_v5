@@ -16,6 +16,7 @@ import {
 } from "@/lib/name-history"
 import { useCalculator } from "@/hooks/useCalculator"
 import { toast } from "sonner"
+import { labelPriceFromSale } from "@/lib/product-prices"
 
 export type FormState = {
   /** UI-поле: в БД не пишется, входит в состав строки metal. */
@@ -27,8 +28,9 @@ export type FormState = {
   weight: number
   size: string
   sku: string
+  /** «Оптовая цена» (реальная закупка, только админ). Обязательна. */
   purchase_price: number
-  /** Переименовано из purchase_price_seller (v20). */
+  /** «Цена продажи» для продавца. Обязательна. Переименовано из purchase_price_seller (v20). */
   purchase_price_visible: number
   price_per_gram_sale: number
   price_per_gram_purchase: number
@@ -36,6 +38,7 @@ export type FormState = {
   price_per_gram_purchase_visible: number
   stones: string
   description: string
+  /** «Цена на этикетку». Необязательна, может быть 0. */
   sale_price: number
   images: string[]
   supplier_name: string
@@ -64,6 +67,14 @@ export const EMPTY_FORM: FormState = {
   supplier_phone: "",
 }
 
+/**
+ * Этикетка привязана к цене продажи (×1), если она пустая или уже равна ей;
+ * иначе цену на этикетку ввели вручную, и её нельзя перезаписывать.
+ */
+function initialLabelMultiplier(f: Pick<FormState, "sale_price" | "purchase_price_visible">): number | null {
+  return f.sale_price > 0 && f.sale_price !== f.purchase_price_visible ? null : 1
+}
+
 export function useProductForm(open: boolean, product: Product | null) {
   const calc = useCalculator()
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
@@ -73,6 +84,8 @@ export function useProductForm(open: boolean, product: Product | null) {
   const [nameHistory, setNameHistory] = useState<string[]>([])
   const [skuLoading, setSkuLoading] = useState(false)
   const [skuError, setSkuError] = useState<string | null>(null)
+  /** Цена на этикетку = цена продажи × множитель; null — введена вручную. */
+  const [labelMultiplier, setLabelMultiplier] = useState<number | null>(1)
   
   const skuAuto = useRef(true)
   const draftRestored = useRef(false)
@@ -119,6 +132,10 @@ export function useProductForm(open: boolean, product: Product | null) {
         supplier_name: product.supplier_name ?? "",
         supplier_phone: product.supplier_phone ?? "",
       })
+      setLabelMultiplier(initialLabelMultiplier({
+        sale_price: product.sale_price,
+        purchase_price_visible: product.purchase_price_visible ?? 0,
+      }))
       return
     }
 
@@ -130,18 +147,22 @@ export function useProductForm(open: boolean, product: Product | null) {
     draftRestored.current = true
     const draft = readDraft<FormState>()
     if (draft && typeof draft === "object") {
-      setForm({ ...EMPTY_FORM, ...draft })
+      const restored = { ...EMPTY_FORM, ...draft }
+      setForm(restored)
+      setLabelMultiplier(initialLabelMultiplier(restored))
       toast.info("Восстановлен черновик карточки", {
         action: {
           label: "Очистить",
           onClick: () => {
             clearDraft()
             setForm(EMPTY_FORM)
+            setLabelMultiplier(1)
           },
         },
       })
     } else {
       setForm(EMPTY_FORM)
+      setLabelMultiplier(1)
     }
   }, [product, open])
 
@@ -168,25 +189,41 @@ export function useProductForm(open: boolean, product: Product | null) {
     setForm((f) => ({ ...f, [k]: v }))
   }
 
+  /** Пересчитывает цену на этикетку от цены продажи, если она привязана. */
+  const withLinkedLabel = (f: FormState, multiplier: number | null): FormState => {
+    if (multiplier === null || !(f.purchase_price_visible > 0)) return f
+    const total = labelPriceFromSale(f.purchase_price_visible, multiplier)
+    return { ...f, sale_price: total, price_per_gram_sale: calc.gramFromTotal(f.weight, total) }
+  }
+
+  /** Привязать этикетку к цене продажи с множителем (×1, ×2, +20% = 1.2). */
+  const linkLabelPrice = (multiplier: number) => {
+    setLabelMultiplier(multiplier)
+    setForm((f) => withLinkedLabel(f, multiplier))
+  }
+
   // Пересчеты цен за грамм / итого
   const changeWeight = (value: number) => {
     const weight = calc.toNumber(value)
-    setForm((f) => ({
+    setForm((f) => withLinkedLabel({
       ...f,
       weight,
       sale_price: f.price_per_gram_sale > 0 ? calc.totalFromGram(weight, f.price_per_gram_sale) : f.sale_price,
       purchase_price: f.price_per_gram_purchase > 0 ? calc.totalFromGram(weight, f.price_per_gram_purchase) : f.purchase_price,
       purchase_price_visible: f.price_per_gram_purchase_visible > 0 ? calc.totalFromGram(weight, f.price_per_gram_purchase_visible) : f.purchase_price_visible,
-    }))
+    }, labelMultiplier))
   }
 
+  // Ручной ввод цены на этикетку отвязывает её от цены продажи.
   const changeGramSale = (value: number) => {
     const perGram = calc.toNumber(value)
+    setLabelMultiplier(null)
     setForm((f) => ({ ...f, price_per_gram_sale: perGram, sale_price: calc.totalFromGram(f.weight, perGram) }))
   }
 
   const changeSalePrice = (value: number) => {
     const total = calc.toNumber(value)
+    setLabelMultiplier(null)
     setForm((f) => ({ ...f, sale_price: total, price_per_gram_sale: calc.gramFromTotal(f.weight, total) }))
   }
 
@@ -202,12 +239,18 @@ export function useProductForm(open: boolean, product: Product | null) {
 
   const changeGramPurchaseVisible = (value: number) => {
     const perGram = calc.toNumber(value)
-    setForm((f) => ({ ...f, price_per_gram_purchase_visible: perGram, purchase_price_visible: calc.totalFromGram(f.weight, perGram) }))
+    setForm((f) => withLinkedLabel(
+      { ...f, price_per_gram_purchase_visible: perGram, purchase_price_visible: calc.totalFromGram(f.weight, perGram) },
+      labelMultiplier,
+    ))
   }
 
   const changePurchasePriceVisible = (value: number) => {
     const total = calc.toNumber(value)
-    setForm((f) => ({ ...f, purchase_price_visible: total, price_per_gram_purchase_visible: calc.gramFromTotal(f.weight, total) }))
+    setForm((f) => withLinkedLabel(
+      { ...f, purchase_price_visible: total, price_per_gram_purchase_visible: calc.gramFromTotal(f.weight, total) },
+      labelMultiplier,
+    ))
   }
 
   const marginPercent = useMemo(
@@ -277,6 +320,8 @@ export function useProductForm(open: boolean, product: Product | null) {
     changePurchasePrice,
     changeGramPurchaseVisible,
     changePurchasePriceVisible,
+    labelMultiplier,
+    linkLabelPrice,
     requestArticle,
   }
 }

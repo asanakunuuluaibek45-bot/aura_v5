@@ -34,6 +34,7 @@ import { logoutDeviceAccount } from "@/lib/local-db/device-logout"
 import { UnsyncedLogoutError } from "@/lib/offline-policy"
 import { saveUserSession } from "@/lib/local-db/db"
 import { supplierIdentityKey } from "@/lib/supplier-identity"
+import { canAddProducts, canManageWholesalePrice } from "@/lib/seller-permissions"
 
 const SectionLoading = () => (
   <div className="flex min-h-40 items-center justify-center text-sm text-muted-foreground" role="status">
@@ -194,6 +195,14 @@ export function Dashboard({
   const exitModalOpenRef = useRef(false)
 
   const canSeePurchasePrice = viewRole === "admin" || viewRole === "super_admin"
+  // Права продавца из кабинета; в режиме «смотреть как продавец» у админа их нет.
+  const sellerPermissions = {
+    role: viewRole,
+    can_manage_wholesale_price: profile.can_manage_wholesale_price,
+    can_add_products: profile.can_add_products,
+  }
+  const canEditWholesalePrice = canManageWholesalePrice(sellerPermissions)
+  const canCreateProducts = canAddProducts(sellerPermissions)
   const isAdmin = viewRole === "admin" || viewRole === "super_admin"
   const isSuperAdmin = profile.role === "super_admin"
   const activeShopId = profile.shop_id
@@ -529,6 +538,8 @@ export function Dashboard({
             branchContext={branchContext}
             sales={confirmedSales}
             canSeePurchasePrice={canSeePurchasePrice}
+            canEditWholesalePrice={canEditWholesalePrice}
+            showAdd={canCreateProducts}
             isAdmin={isAdmin}
             allowOffline
             onProductSaved={localCrm.cacheSavedProduct}

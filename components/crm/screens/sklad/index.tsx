@@ -79,6 +79,7 @@ export function SkladScreen({
   branchContext,
   sales = [],
   canSeePurchasePrice,
+  canEditWholesalePrice,
   isAdmin,
   title = "Склад",
   subtitle = "Учёт товарных остатков",
@@ -95,6 +96,8 @@ export function SkladScreen({
   branchContext: BranchContext
   sales?: Sale[]
   canSeePurchasePrice: boolean
+  /** Оптовая цена в карточке товара: админ или продавец с правом. По умолчанию как canSeePurchasePrice. */
+  canEditWholesalePrice?: boolean
   isAdmin: boolean
   title?: string
   subtitle?: string
@@ -909,24 +912,24 @@ export function SkladScreen({
                 <ProductDetail label="Размер" value={labelProduct.size} />
                 <ProductDetail label="Вставки / камни" value={labelProduct.stones} />
                 <ProductDetail label="Статус" value={productStatusLabel(labelProduct.status)} />
-                <ProductDetail label="Цена продажи" value={formatSom(labelProduct.sale_price)} />
+                <ProductDetail label="Цена на этикетку" value={formatSom(labelProduct.sale_price)} />
                 <ProductDetail
-                  label="Цена за грамм"
+                  label="Цена на этикетку за грамм"
                   value={labelProduct.price_per_gram_sale ? `${formatSom(labelProduct.price_per_gram_sale)} / г` : null}
                 />
                 {canSeePurchasePrice && (
                   <>
-                    <ProductDetail label="Закупочная цена" value={formatSom(labelProduct.purchase_price)} />
+                    <ProductDetail label="Оптовая цена" value={formatSom(labelProduct.purchase_price)} />
                     <ProductDetail
-                      label="Закупка за грамм"
+                      label="Оптовая цена за грамм"
                       value={labelProduct.price_per_gram_purchase ? `${formatSom(labelProduct.price_per_gram_purchase)} / г` : null}
                     />
                     <ProductDetail
-                      label="Цена закупки для продавца"
+                      label="Цена продажи"
                       value={labelProduct.purchase_price_visible ? formatSom(labelProduct.purchase_price_visible) : null}
                     />
                     <ProductDetail
-                      label="Цена закупки для продавца за грамм"
+                      label="Цена продажи за грамм"
                       value={labelProduct.price_per_gram_purchase_visible
                         ? `${formatSom(labelProduct.price_per_gram_purchase_visible)} / г`
                         : null}
@@ -999,7 +1002,7 @@ export function SkladScreen({
         open={productDialogOpen}
         onOpenChange={setProductDialogOpen}
         product={editing}
-        canSeePurchasePrice={canSeePurchasePrice}
+        canSeePurchasePrice={canEditWholesalePrice ?? canSeePurchasePrice}
         allowOffline={false}
         onProductSaved={handleProductSaved}
         onPrintLabel={queueAutoPrintLabel}

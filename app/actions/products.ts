@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server"
 import { getRequestCrmContext, requireApprovedContext } from "@/lib/supabase/request-context"
 import { revalidatePath } from "next/cache"
 import type { Product } from "@/lib/types"
+import { canAddProducts, canManageWholesalePrice } from "@/lib/seller-permissions"
+import { validateProductPrices } from "@/lib/product-prices"
 
 // Не используем select("*") для каталога: описание и массивы изображений
 // заметно увеличивают payload на каждом открытии CRM.
@@ -279,7 +281,59 @@ function extractPrefix(value: string | null | undefined): string {
  * попадал в QR-код.
  */
 export async function createProduct(input: ProductInput): Promise<Product> {
-  const { supabase, user, shopId, businessId } = await requireProductBranch()
+  const context = await requireProductBranch()
+  // Карточка склада: только администратор или продавец с правом «Добавлять товары».
+  if (!canAddProducts(context.profile)) {
+    throw new Error("Добавлять товары может администратор или продавец с разрешением")
+  }
+  const priceErrors = validateProductPrices(input, true)
+  const firstPriceError = priceErrors.purchase_price ?? priceErrors.purchase_price_visible
+  if (firstPriceError) throw new Error(firstPriceError)
+  return insertProduct(context, input)
+}
+
+/** Поля, которые касса передаёт при приёме лома. */
+export type ScrapIntakeInput = Pick<
+  ProductInput,
+  | "name" | "category" | "metal" | "weight" | "purchase_price" | "price_per_gram_purchase"
+  | "price_per_gram_sale" | "sale_price" | "supplier_name" | "supplier_phone"
+>
+
+/**
+ * Приём лома в кассе: доступен любому продавцу без права «Добавлять товары».
+ * Сервер сам собирает карточку из узкого набора полей, поэтому через этот
+ * экшн нельзя создать обычный товар с ценой продажи, фото или описанием.
+ */
+export async function createScrapIntakeProduct(input: ScrapIntakeInput): Promise<Product> {
+  const context = await requireProductBranch()
+  return insertProduct(context, {
+    name: input.name,
+    category: input.category,
+    metal: input.metal,
+    metal_color: null,
+    weight: input.weight,
+    size: "",
+    sku: "",
+    purchase_price: input.purchase_price,
+    purchase_price_visible: null,
+    price_per_gram_purchase: input.price_per_gram_purchase ?? null,
+    price_per_gram_purchase_visible: null,
+    price_per_gram_sale: input.price_per_gram_sale ?? null,
+    sale_price: input.sale_price,
+    stones: null,
+    description: null,
+    image_url: null,
+    images: [],
+    supplier_name: input.supplier_name ?? null,
+    supplier_phone: input.supplier_phone ?? null,
+  })
+}
+
+async function insertProduct(
+  context: Awaited<ReturnType<typeof requireProductBranch>>,
+  input: ProductInput,
+): Promise<Product> {
+  const { supabase, user, shopId, businessId } = context
   validate(input)
 
   const prefix = extractPrefix(input.sku)
@@ -324,7 +378,7 @@ export async function updateProduct(
   id: string,
   input: Partial<ProductInput> & { is_hidden?: boolean; is_secondary?: never },
 ): Promise<Product> {
-  const { supabase, shopId } = await requireProfile()
+  const { supabase, profile, shopId } = await requireProfile()
   if (!shopId) throw new Error("Сначала выберите активный филиал")
   const { data: current, error: currentError } = await supabase
     .from("products")
@@ -357,6 +411,11 @@ export async function updateProduct(
     if ((input as Record<string, unknown>)[key] !== undefined) patch[key] = (input as Record<string, unknown>)[key]
   }
   if (typeof patch.name === "string") patch.name = patch.name.trim()
+  // Оптовую цену меняет только тот, кому она доступна (админ или продавец с правом).
+  if (!canManageWholesalePrice(profile)) {
+    delete patch.purchase_price
+    delete patch.price_per_gram_purchase
+  }
   const { data, error } = await supabase
     .from("products")
     .update(patch)

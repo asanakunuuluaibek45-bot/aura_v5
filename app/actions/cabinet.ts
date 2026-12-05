@@ -269,6 +269,27 @@ export async function removeMember(id: string) {
   revalidatePath("/")
 }
 
+/** Права продавца: оптовая цена и добавление товаров (миграция 035). */
+export async function setSellerPermissions(
+  id: string,
+  permissions: { canManageWholesalePrice: boolean; canAddProducts: boolean },
+) {
+  const { supabase, shopId } = await requireAdmin()
+  const { data: target } = await supabase.from("profiles").select("*").eq("id", id).single()
+  const t = target as Profile | null
+  if (!t || t.shop_id !== shopId) throw new Error("Сотрудник не найден")
+  if (t.role !== "seller") throw new Error("Права настраиваются только для продавцов")
+
+  const { error } = await supabase.rpc("set_seller_permissions", {
+    _user_id: id,
+    _can_manage_wholesale_price: Boolean(permissions.canManageWholesalePrice),
+    _can_add_products: Boolean(permissions.canAddProducts),
+  })
+  if (error) throw error
+  revalidatePath("/")
+  revalidatePath("/crm")
+}
+
 /** Персональный процент бонусов сотрудника. */
 export async function setMemberBonusRate(id: string, rate: number) {
   const { supabase, profile, shopId } = await requireAdmin()

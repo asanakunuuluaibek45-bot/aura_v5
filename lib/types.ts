@@ -14,6 +14,10 @@ export type Profile = {
   status: ProfileStatus
   bonus_points: number
   bonus_rate?: number | null
+  /** Продавцу разрешено видеть и вводить оптовую цену (включает администратор). */
+  can_manage_wholesale_price?: boolean | null
+  /** Продавцу разрешено добавлять товары; подразумевает доступ к оптовой цене. */
+  can_add_products?: boolean | null
   manager_id?: string | null
   last_seen_at?: string | null
   email?: string | null
@@ -117,21 +121,23 @@ export type Product = {
   /** Порядковый номер артикула внутри префикса (1–99999). */
   article_seq?: number | null
   is_hidden: boolean | null
+  // Цены товара: см. «Цены товара» в .ai/PROJECT_RULES.md. Колонки не переименовывать.
+  /** «Оптовая цена» — реальная закупка. Видна только администратору. Обязательна (> 0). */
   purchase_price: number
   /**
-   * Закупочная цена, которую видит продавец (может отличаться от реальной).
-   * Переименовано из purchase_price_seller → purchase_price_visible (v20).
+   * «Цена продажи» — цена, по которой продавец продаёт товар (в кассе это его стартовая цена).
+   * Обязательна (> 0). Имя колонки историческое: переименовано из purchase_price_seller (v20).
    */
   purchase_price_visible: number | null
-  /**
-   * Цена за грамм закупки для продавца.
-   * Переименовано из price_per_gram_purchase_seller → price_per_gram_purchase_visible (v20).
-   */
+  /** «Цена продажи» за грамм (бывш. price_per_gram_purchase_seller, v20). */
   price_per_gram_purchase_visible: number | null
+  /** «Цена на этикетку» за грамм. Необязательна. */
   price_per_gram_sale: number | null
+  /** «Оптовая цена» за грамм. Только для администратора. */
   price_per_gram_purchase: number | null
   stones: string | null
   description: string | null
+  /** «Цена на этикетку» — печатается на бирке. Необязательна, может быть 0. */
   sale_price: number
   image_url: string | null
   images: string[] | null
@@ -172,7 +178,7 @@ export type SaleItem = {
   min_price?: number | null
   /** Скидка по позиции: исходная цена минус цена продажи. */
   line_discount?: number
-  /** Цена закупки, видимая продавцу, для работы с черновиком офлайн. */
+  /** «Цена продажи» товара (purchase_price_visible) для работы с черновиком офлайн. */
   purchase_price_visible?: number | null
 }
 

@@ -14,7 +14,7 @@ import { scrapRateOf, type RateMap } from "@/lib/rates"
 import { useCalculator } from "@/hooks/useCalculator"
 import { composeMetal, type MetalCondition } from "@/lib/metal"
 import { MetalPicker } from "@/components/crm/metal-picker"
-import { createProduct } from "@/app/actions/products"
+import { createScrapIntakeProduct } from "@/app/actions/products"
 import { createCashOperation } from "@/app/actions/cash"
 import type { CashBalances } from "@/lib/cash"
 import { cn } from "@/lib/utils"
@@ -177,7 +177,7 @@ export function KassaScrap({
       }
       // A known successful stock insert must not repeat if the cash RPC failed.
       if (!intakeAttempt.current!.productCreated) {
-        await createProduct(productPayload)
+        await createScrapIntakeProduct(productPayload)
         intakeAttempt.current!.productCreated = true
       }
       await createCashOperation({ ...cashPayload, client_op_id: attempt.clientOpId })
