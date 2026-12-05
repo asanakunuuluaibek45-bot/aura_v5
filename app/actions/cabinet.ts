@@ -2,7 +2,6 @@
 
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
-import { createAdminClient, deleteAuthUser } from "@/lib/supabase/admin"
 import type { Profile } from "@/lib/types"
 import { normalizeReceiptTypeSetting, type ReceiptTypeSetting } from "@/lib/receipt-type"
 import {
@@ -121,7 +120,7 @@ export async function getCabinetData(): Promise<CabinetData> {
   const businessId = (profile as Profile & { business_id?: string | null }).business_id ?? null
   let ownerId: string | null = null
   if (businessId) {
-    const { data: owner, error: ownerError } = await supabase.rpc("business_owner_id", { _business_id: businessId })
+    const { data: owner, error: ownerError } = await supabase.rpc("my_business_owner_id")
     if (!ownerError && typeof owner === "string") ownerId = owner
   }
 
@@ -263,18 +262,17 @@ function migrationHint(error: { code?: string }) {
 }
 
 /**
- * Удалить сотрудника вместе с его аккаунтом. Права проверяет база
- * (assert_can_remove_shop_member): владелец — любого, кроме себя; администратор —
- * продавцов своего магазина; владельца не может удалить никто, кроме супер-админа.
+ * Убрать сотрудника из магазина (shop_remove_member, миграция 038). Аккаунт не
+ * удаляется — иначе каскадом пропали бы его продажи и товары; доступ отзывается.
+ * Владелец — любого, кроме себя; администратор — продавцов своего магазина;
+ * владельца не может убрать никто, кроме супер-админа.
  */
 export async function removeMember(id: string) {
   const { supabase } = await requireAdmin()
   if (typeof id !== "string" || !id) throw new Error("Сотрудник не найден")
 
-  const { error } = await supabase.rpc("assert_can_remove_shop_member", { _profile_id: id })
+  const { error } = await supabase.rpc("shop_remove_member", { _profile_id: id })
   if (error) throw new Error(migrationHint(error) ?? error.message)
-
-  await deleteAuthUser(createAdminClient(), id)
   revalidatePath("/")
   revalidatePath("/crm")
 }

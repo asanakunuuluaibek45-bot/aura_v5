@@ -39,8 +39,20 @@ AS $$
       LIMIT 1)
   );
 $$;
-REVOKE ALL ON FUNCTION public.business_owner_id(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.business_owner_id(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.business_owner_id(uuid) FROM PUBLIC, anon, authenticated;
+
+-- Client-facing: the owner of the caller's own business only.
+CREATE OR REPLACE FUNCTION public.my_business_owner_id()
+RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT public.business_owner_id(p.business_id)
+  FROM public.profiles AS p
+  WHERE p.id = auth.uid() AND p.business_id IS NOT NULL;
+$$;
+REVOKE ALL ON FUNCTION public.my_business_owner_id() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.my_business_owner_id() TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.is_business_owner()
 RETURNS boolean
@@ -99,13 +111,18 @@ BEGIN
   IF NEW.role IS NOT DISTINCT FROM OLD.role AND NEW.status IS NOT DISTINCT FROM OLD.status THEN
     RETURN NEW;
   END IF;
+  -- Platform roles are granted only by a super-admin, never by oneself.
+  IF OLD.role::text = 'super_admin' OR NEW.role::text = 'super_admin' THEN
+    RAISE EXCEPTION 'Роль супер-администратора назначает только платформа' USING errcode = '42501';
+  END IF;
 
   v_owner := public.business_owner_id(OLD.business_id);
   IF OLD.id = v_owner AND v_actor <> OLD.id THEN
     RAISE EXCEPTION 'Владельца магазина может изменить только он сам' USING errcode = '42501';
   END IF;
   IF v_actor <> OLD.id
-     AND (OLD.role::text = 'admin' OR NEW.role::text = 'admin')
+     AND (OLD.role::text = 'admin' OR NEW.role::text = 'admin'
+          OR (OLD.status::text = 'pending' AND OLD.requested_role = 'admin'))
      AND v_actor IS DISTINCT FROM v_owner THEN
     RAISE EXCEPTION 'Назначать и снимать администраторов может только владелец магазина'
       USING errcode = '42501';
@@ -147,8 +164,10 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Заявка не найдена или уже обработана' USING errcode = 'P0002';
   END IF;
-  IF _approve AND _role = 'admin' AND NOT public.is_business_owner() THEN
-    RAISE EXCEPTION 'Одобрять администраторов может только владелец магазина' USING errcode = '42501';
+  IF ((_approve AND _role = 'admin')
+      OR EXISTS (SELECT 1 FROM public.profiles AS p WHERE p.id = _profile_id AND p.requested_role = 'admin'))
+     AND NOT public.is_business_owner() THEN
+    RAISE EXCEPTION 'Заявки администраторов рассматривает только владелец магазина' USING errcode = '42501';
   END IF;
 
   IF _approve THEN
@@ -164,11 +183,13 @@ $$;
 REVOKE ALL ON FUNCTION public.shop_review_member(uuid, boolean, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.shop_review_member(uuid, boolean, text) TO authenticated;
 
--- Authorization check before the server deletes a member's account with the
--- service role. Raises when the caller may not remove this member.
-CREATE OR REPLACE FUNCTION public.assert_can_remove_shop_member(_profile_id uuid)
+-- Remove a member from the shop WITHOUT deleting their account: deleting
+-- the Auth user would cascade-delete their sales, products and cash records.
+-- The member loses access (status rejected, no role, no branch access) and
+-- can still delete their own account themselves.
+CREATE OR REPLACE FUNCTION public.shop_remove_member(_profile_id uuid)
 RETURNS void
-LANGUAGE plpgsql STABLE SECURITY DEFINER
+LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
@@ -182,26 +203,34 @@ BEGIN
   END IF;
   SELECT p.id, p.shop_id, p.business_id, p.role::text AS role
     INTO v_target
-  FROM public.profiles AS p WHERE p.id = _profile_id;
+  FROM public.profiles AS p WHERE p.id = _profile_id
+  FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Сотрудник не найден' USING errcode = 'P0002';
   END IF;
-  IF public.is_super_admin() THEN
-    RETURN;
+  IF v_target.role = 'super_admin' THEN
+    RAISE EXCEPTION 'Супер-администратора нельзя удалить из магазина' USING errcode = '42501';
   END IF;
-  IF NOT public.is_shop_admin() OR v_target.shop_id IS DISTINCT FROM public.current_shop_id() THEN
-    RAISE EXCEPTION 'Можно удалять только сотрудников своего магазина' USING errcode = '42501';
+  IF NOT public.is_super_admin() THEN
+    IF NOT public.is_shop_admin() OR v_target.shop_id IS DISTINCT FROM public.current_shop_id() THEN
+      RAISE EXCEPTION 'Можно удалять только сотрудников своего магазина' USING errcode = '42501';
+    END IF;
+    IF v_target.id = public.business_owner_id(v_target.business_id) THEN
+      RAISE EXCEPTION 'Владельца магазина удалить нельзя' USING errcode = '42501';
+    END IF;
+    IF v_target.role = 'admin' AND NOT public.is_business_owner() THEN
+      RAISE EXCEPTION 'Удалять администраторов может только владелец магазина' USING errcode = '42501';
+    END IF;
   END IF;
-  IF v_target.id = public.business_owner_id(v_target.business_id) THEN
-    RAISE EXCEPTION 'Владельца магазина удалить нельзя' USING errcode = '42501';
-  END IF;
-  IF v_target.role IN ('admin', 'super_admin') AND NOT public.is_business_owner() THEN
-    RAISE EXCEPTION 'Удалять администраторов может только владелец магазина' USING errcode = '42501';
-  END IF;
+
+  UPDATE public.profiles
+     SET status = 'rejected', role = NULL, manager_id = NULL
+   WHERE id = _profile_id;
+  DELETE FROM public.profile_branch_access WHERE profile_id = _profile_id;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.assert_can_remove_shop_member(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.assert_can_remove_shop_member(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.shop_remove_member(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.shop_remove_member(uuid) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;

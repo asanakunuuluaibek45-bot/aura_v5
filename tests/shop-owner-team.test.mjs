@@ -21,17 +21,28 @@ test("038 protects the owner and lets only the owner manage admins", () => {
   assert.match(sql, /BEFORE UPDATE OF role, status ON public\.profiles/)
   assert.match(sql, /Владельца магазина удалить нельзя/)
   assert.match(sql, /Удалять администраторов может только владелец магазина/)
-  assert.match(sql, /Одобрять администраторов может только владелец магазина/)
+  assert.match(sql, /Заявки администраторов рассматривает только владелец магазина/)
   assert.match(sql, /p\.shop_id = v_shop_id/)
 })
 
-test("cabinet member removal is authorized by the database before the service-role delete", () => {
+test("member removal revokes access and never deletes the Auth account", () => {
   const cabinet = read("app/actions/cabinet.ts")
   const removal = cabinet.slice(cabinet.indexOf("export async function removeMember"))
-  const check = removal.indexOf("assert_can_remove_shop_member")
-  const del = removal.indexOf("deleteAuthUser(")
-  assert.ok(check > 0 && del > check, "permission check must run before deletion")
-  assert.match(removal, /if \(error\) throw/)
+  assert.match(removal, /rpc\("shop_remove_member"/)
+  // Deleting the Auth user cascades to sales/products (ON DELETE CASCADE).
+  assert.doesNotMatch(cabinet, /deleteAuthUser|createAdminClient|auth\.admin/)
+  const sql = read("supabase/migrations/038_shop_owner_team.sql")
+  assert.match(sql, /SET status = 'rejected', role = NULL/)
+  assert.doesNotMatch(sql, /DELETE FROM public\.profiles|auth\.users/)
+})
+
+test("038 blocks self-granted super_admin and non-owner handling of admin requests", () => {
+  const sql = read("supabase/migrations/038_shop_owner_team.sql")
+  assert.match(sql, /OLD\.role::text = 'super_admin' OR NEW\.role::text = 'super_admin'/)
+  assert.match(sql, /OLD\.requested_role = 'admin'/)
+  assert.match(sql, /p\.requested_role = 'admin'\)\)\s+AND NOT public\.is_business_owner\(\)/)
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.business_owner_id\(uuid\) FROM PUBLIC, anon, authenticated/)
+  assert.match(read("supabase/migrations/037_unique_shop_names.sql"), /AND s\.shop_id = s\.business_id/)
 })
 
 test("logout cannot hang forever on a stuck sync, blocked DB delete or sign-out", () => {
