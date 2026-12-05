@@ -52,12 +52,20 @@ test("migration adds the permissions and stops sellers from granting them to the
 
 test("server actions enforce the permissions", () => {
   const products = read("app/actions/products.ts")
-  assert.match(products, /if \(options\.source !== "scrap_intake"\) \{\s*if \(!canAddProducts\(profile\)\)/)
+  assert.match(products, /export async function createProduct\(input: ProductInput\)[\s\S]*?if \(!canAddProducts\(context\.profile\)\)/)
+  // Scrap intake builds the product itself from a narrow set of fields.
+  const scrap = products.slice(products.indexOf("export async function createScrapIntakeProduct"))
+  assert.match(scrap, /purchase_price_visible: null,/)
+  assert.match(scrap, /images: \[\],/)
+  assert.doesNotMatch(scrap.slice(0, scrap.indexOf("async function insertProduct")), /\.\.\.input/)
   assert.match(products, /validateProductPrices\(input, true\)/)
   assert.match(products, /if \(!canManageWholesalePrice\(profile\)\) \{\s*delete patch\.purchase_price\s*delete patch\.price_per_gram_purchase/)
   assert.match(read("app/actions/article.ts"), /if \(!canAddProducts\(profile\)\)/)
   // Scrap intake in the till stays available to every seller.
-  assert.match(read("components/crm/screens/kassa/kassa-scrap.tsx"), /createProduct\(productPayload, \{ source: "scrap_intake" \}\)/)
+  assert.match(read("components/crm/screens/kassa/kassa-scrap.tsx"), /createScrapIntakeProduct\(productPayload\)/)
+  const contract = read("lib/native-action-contract.mjs")
+  assert.match(contract, /"setSellerPermissions"/)
+  assert.match(contract, /"createScrapIntakeProduct"/)
 })
 
 test("the dashboard and cabinet use the permissions", () => {

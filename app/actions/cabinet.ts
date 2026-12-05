@@ -269,7 +269,6 @@ export async function removeMember(id: string) {
   revalidatePath("/")
 }
 
-/** Персональный процент бонусов сотрудника. */
 /** Права продавца: оптовая цена и добавление товаров (миграция 035). */
 export async function setSellerPermissions(
   id: string,
@@ -291,6 +290,7 @@ export async function setSellerPermissions(
   revalidatePath("/crm")
 }
 
+/** Персональный процент бонусов сотрудника. */
 export async function setMemberBonusRate(id: string, rate: number) {
   const { supabase, profile, shopId } = await requireAdmin()
   const value = Math.max(0, Math.min(100, Number(rate) || 0))

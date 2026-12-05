@@ -150,6 +150,7 @@ export function MemberRow({
             />
             Добавлять товары
           </label>
+          <span className="text-[11px] text-muted-foreground">Добавление товаров включает оптовую цену.</span>
         </div>
       )}
     </div>

@@ -51,6 +51,8 @@ export async function createProduct(formData: {
   if (!canAddProducts(profile)) {
     throw new Error("Добавлять товары может администратор или продавец с разрешением")
   }
+  // Цену продажи этот экшн не принимает, поэтому проверяется только оптовая.
+  if (!(Number(formData.purchase_price) > 0)) throw new Error("Укажите оптовую цену больше 0")
   const { branchContext } = await getRequestCrmContext()
   if (!branchContext.businessId || branchContext.activeShopId !== shopId) {
     throw new Error("Не удалось подтвердить активный филиал. Обновите страницу и попробуйте ещё раз.")

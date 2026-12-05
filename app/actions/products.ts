@@ -280,22 +280,61 @@ function extractPrefix(value: string | null | undefined): string {
  * печаталась по черновику (id: "draft", shop_id отсутствовал) — и ID не
  * попадал в QR-код.
  */
-export async function createProduct(
-  input: ProductInput,
-  options: { source?: "scrap_intake" } = {},
-): Promise<Product> {
-  const { supabase, user, profile, shopId, businessId } = await requireProductBranch()
-  validate(input)
-  // Приём лома в кассе продавцы делают без отдельного права; карточка склада —
-  // только администратор или продавец с правом «Добавлять товары».
-  if (options.source !== "scrap_intake") {
-    if (!canAddProducts(profile)) {
-      throw new Error("Добавлять товары может администратор или продавец с разрешением")
-    }
-    const priceErrors = validateProductPrices(input, true)
-    const firstPriceError = priceErrors.purchase_price ?? priceErrors.purchase_price_visible
-    if (firstPriceError) throw new Error(firstPriceError)
+export async function createProduct(input: ProductInput): Promise<Product> {
+  const context = await requireProductBranch()
+  // Карточка склада: только администратор или продавец с правом «Добавлять товары».
+  if (!canAddProducts(context.profile)) {
+    throw new Error("Добавлять товары может администратор или продавец с разрешением")
   }
+  const priceErrors = validateProductPrices(input, true)
+  const firstPriceError = priceErrors.purchase_price ?? priceErrors.purchase_price_visible
+  if (firstPriceError) throw new Error(firstPriceError)
+  return insertProduct(context, input)
+}
+
+/** Поля, которые касса передаёт при приёме лома. */
+export type ScrapIntakeInput = Pick<
+  ProductInput,
+  | "name" | "category" | "metal" | "weight" | "purchase_price" | "price_per_gram_purchase"
+  | "price_per_gram_sale" | "sale_price" | "supplier_name" | "supplier_phone"
+>
+
+/**
+ * Приём лома в кассе: доступен любому продавцу без права «Добавлять товары».
+ * Сервер сам собирает карточку из узкого набора полей, поэтому через этот
+ * экшн нельзя создать обычный товар с ценой продажи, фото или описанием.
+ */
+export async function createScrapIntakeProduct(input: ScrapIntakeInput): Promise<Product> {
+  const context = await requireProductBranch()
+  return insertProduct(context, {
+    name: input.name,
+    category: input.category,
+    metal: input.metal,
+    metal_color: null,
+    weight: input.weight,
+    size: "",
+    sku: "",
+    purchase_price: input.purchase_price,
+    purchase_price_visible: null,
+    price_per_gram_purchase: input.price_per_gram_purchase ?? null,
+    price_per_gram_purchase_visible: null,
+    price_per_gram_sale: input.price_per_gram_sale ?? null,
+    sale_price: input.sale_price,
+    stones: null,
+    description: null,
+    image_url: null,
+    images: [],
+    supplier_name: input.supplier_name ?? null,
+    supplier_phone: input.supplier_phone ?? null,
+  })
+}
+
+async function insertProduct(
+  context: Awaited<ReturnType<typeof requireProductBranch>>,
+  input: ProductInput,
+): Promise<Product> {
+  const { supabase, user, shopId, businessId } = context
+  validate(input)
 
   const prefix = extractPrefix(input.sku)
 
