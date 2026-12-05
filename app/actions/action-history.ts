@@ -1,11 +1,13 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { requireApprovedContext } from "@/lib/supabase/request-context"
+import { requireAdminContext, requireApprovedContext } from "@/lib/supabase/request-context"
 import {
   ACTION_HISTORY_LIMIT,
   ACTION_HISTORY_PAGE_SIZE,
+  SECURITY_AUDIT_PAGE_SIZE,
   type ActionHistoryItem,
+  type SecurityAuditEntry,
   type UndoActionResult,
 } from "@/lib/action-history"
 
@@ -96,4 +98,40 @@ export async function undoAction(actionId: string): Promise<UndoActionResult> {
     revalidatePath(path)
   }
   return result
+}
+
+/**
+ * Admin-only security log (migration 036), newest first. Pass the smallest id
+ * already shown to get the next page; new entries never shift older pages.
+ */
+export async function getSecurityAuditPage(beforeId: number | null = null): Promise<{
+  items: SecurityAuditEntry[]
+  hasMore: boolean
+}> {
+  if (beforeId !== null && (!Number.isSafeInteger(beforeId) || beforeId <= 0)) {
+    throw new Error("Некорректная позиция в журнале")
+  }
+  const { supabase, shopId } = await requireAdminContext()
+  if (!shopId) return { items: [], hasMore: false }
+
+  let query = supabase
+    .from("security_audit_log")
+    .select("id, table_name, row_id, operation, via, changed_fields, subject, old_values, new_values, actor_name, actor_role, created_at")
+    .eq("shop_id", shopId)
+  if (beforeId !== null) query = query.lt("id", beforeId)
+  // One extra row tells whether another page exists.
+  const { data, error } = await query
+    .order("id", { ascending: false })
+    .limit(SECURITY_AUDIT_PAGE_SIZE + 1)
+  if (error) {
+    if (["42P01", "PGRST205"].includes(error.code ?? "")) {
+      throw new Error("Журнал безопасности ещё не настроен. Примените миграцию supabase/migrations/036_staff_write_lockdown.sql.")
+    }
+    throw new Error(`Не удалось загрузить журнал безопасности: ${error.message}`)
+  }
+  const rows = (data ?? []) as SecurityAuditEntry[]
+  return {
+    items: rows.slice(0, SECURITY_AUDIT_PAGE_SIZE),
+    hasMore: rows.length > SECURITY_AUDIT_PAGE_SIZE,
+  }
 }

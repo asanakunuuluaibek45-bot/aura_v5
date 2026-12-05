@@ -256,7 +256,3 @@ $$;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
-$$;
-
-NOTIFY pgrst, 'reload schema';
-COMMIT;

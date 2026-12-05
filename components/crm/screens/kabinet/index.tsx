@@ -41,6 +41,7 @@ import { UnsyncedLogoutError } from "@/lib/offline-policy"
 import { getUnresolvedOutboxOperationCount } from "@/lib/local-db/outbox"
 import { syncEngine } from "@/lib/sync/sync-engine"
 import { ActionHistory } from "./action-history"
+import { SecurityAudit } from "./security-audit"
 import { InstallAppButton } from "@/components/crm/install-app-button"
 import { CabinetProfileCard } from "./profile-card"
 import { AdminShopProfileForm } from "./shop-profile-form"
@@ -447,6 +448,8 @@ export function KabinetScreen({
           canUndoRates={isAdmin}
           onActionUndone={onActionUndone}
         />
+
+        {isAdmin && <SecurityAudit key={historyShopId ?? profile.shop_id ?? "no-shop"} />}
 
         {isAdmin && (
           <div className="min-w-0">

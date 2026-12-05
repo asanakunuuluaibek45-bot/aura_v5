@@ -84,6 +84,10 @@ export function ProductDialog({
   // Ошибки цен показываем только после попытки сохранить, затем они гаснут по мере ввода.
   const [showPriceErrors, setShowPriceErrors] = useState(false)
   const priceErrors = validateProductPrices(form, canSeePurchasePrice)
+  // Same rule as the database guard (migration 036): with a per-gram price the
+  // weight sets the sale price and the seller's price floor.
+  const weightLocked = !canSeePurchasePrice && Boolean(product) &&
+    (Number(product?.price_per_gram_purchase_visible ?? 0) > 0 || Number(product?.price_per_gram_purchase ?? 0) > 0)
 
   useEffect(() => {
     if (open) {
@@ -227,8 +231,15 @@ export function ProductDialog({
                 min={0}
                 step="0.01"
                 value={form.weight || ""}
+                disabled={weightLocked}
+                aria-describedby={weightLocked ? "p-weight-locked" : undefined}
                 onChange={(e) => changeWeight(Number(e.target.value))}
               />
+              {weightLocked && (
+                <p id="p-weight-locked" className="text-xs text-muted-foreground">
+                  Цена считается от веса — вес меняет администратор
+                </p>
+              )}
             </div>
             <div className="grid gap-2">
               <Label htmlFor="p-size">Размер</Label>
