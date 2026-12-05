@@ -2031,41 +2031,6 @@ begin
 end $$;
 
 
---
--- Name: set_seller_permissions(uuid, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.set_seller_permissions(
-  _user_id uuid,
-  _can_manage_wholesale_price boolean,
-  _can_add_products boolean
-) RETURNS public.profiles
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare
-  v_profile public.profiles;
-  v_add boolean := coalesce(_can_add_products, false);
-  -- The wholesale price is required on every product, so adding products
-  -- implies access to it.
-  v_wholesale boolean := coalesce(_can_manage_wholesale_price, false) or v_add;
-begin
-  if not public.is_shop_admin() then
-    raise exception 'Права продавца может менять только администратор' using errcode = '42501';
-  end if;
-  update public.profiles
-     set can_manage_wholesale_price = v_wholesale,
-         can_add_products = v_add
-   where id = _user_id
-     and shop_id = public.current_shop_id()
-     and role = 'seller'
-  returning * into v_profile;
-  if v_profile.id is null then
-    raise exception 'Продавец не найден' using errcode = 'P0002';
-  end if;
-  return v_profile;
-end $$;
-
 
 --
 -- Name: superadmin_approve_request(uuid, text); Type: FUNCTION; Schema: public; Owner: -
@@ -3263,6 +3228,42 @@ CREATE TABLE public.profiles (
     can_manage_wholesale_price boolean DEFAULT false NOT NULL,
     can_add_products boolean DEFAULT false NOT NULL
 );
+
+
+--
+-- Name: set_seller_permissions(uuid, boolean, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_seller_permissions(
+  _user_id uuid,
+  _can_manage_wholesale_price boolean,
+  _can_add_products boolean
+) RETURNS public.profiles
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_profile public.profiles;
+  v_add boolean := coalesce(_can_add_products, false);
+  -- The wholesale price is required on every product, so adding products
+  -- implies access to it.
+  v_wholesale boolean := coalesce(_can_manage_wholesale_price, false) or v_add;
+begin
+  if not public.is_shop_admin() then
+    raise exception 'Права продавца может менять только администратор' using errcode = '42501';
+  end if;
+  update public.profiles
+     set can_manage_wholesale_price = v_wholesale,
+         can_add_products = v_add
+   where id = _user_id
+     and shop_id = public.current_shop_id()
+     and role = 'seller'
+  returning * into v_profile;
+  if v_profile.id is null then
+    raise exception 'Продавец не найден' using errcode = 'P0002';
+  end if;
+  return v_profile;
+end $$;
 
 
 --
