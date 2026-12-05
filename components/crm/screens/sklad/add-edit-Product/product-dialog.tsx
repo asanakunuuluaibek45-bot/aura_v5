@@ -83,7 +83,7 @@ export function ProductDialog({
 
   // Ошибки цен показываем только после попытки сохранить, затем они гаснут по мере ввода.
   const [showPriceErrors, setShowPriceErrors] = useState(false)
-  const priceErrors = validateProductPrices(form, canSeePurchasePrice, product)
+  const priceErrors = validateProductPrices(form, canSeePurchasePrice)
 
   useEffect(() => {
     if (open) {

@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server"
 import { getRequestCrmContext, requireApprovedContext } from "@/lib/supabase/request-context"
 import { revalidatePath } from "next/cache"
 import type { Product } from "@/lib/types"
+import { canAddProducts, canManageWholesalePrice } from "@/lib/seller-permissions"
+import { validateProductPrices } from "@/lib/product-prices"
 
 // Не используем select("*") для каталога: описание и массивы изображений
 // заметно увеличивают payload на каждом открытии CRM.
@@ -278,9 +280,22 @@ function extractPrefix(value: string | null | undefined): string {
  * печаталась по черновику (id: "draft", shop_id отсутствовал) — и ID не
  * попадал в QR-код.
  */
-export async function createProduct(input: ProductInput): Promise<Product> {
-  const { supabase, user, shopId, businessId } = await requireProductBranch()
+export async function createProduct(
+  input: ProductInput,
+  options: { source?: "scrap_intake" } = {},
+): Promise<Product> {
+  const { supabase, user, profile, shopId, businessId } = await requireProductBranch()
   validate(input)
+  // Приём лома в кассе продавцы делают без отдельного права; карточка склада —
+  // только администратор или продавец с правом «Добавлять товары».
+  if (options.source !== "scrap_intake") {
+    if (!canAddProducts(profile)) {
+      throw new Error("Добавлять товары может администратор или продавец с разрешением")
+    }
+    const priceErrors = validateProductPrices(input, true)
+    const firstPriceError = priceErrors.purchase_price ?? priceErrors.purchase_price_visible
+    if (firstPriceError) throw new Error(firstPriceError)
+  }
 
   const prefix = extractPrefix(input.sku)
 
@@ -324,7 +339,7 @@ export async function updateProduct(
   id: string,
   input: Partial<ProductInput> & { is_hidden?: boolean; is_secondary?: never },
 ): Promise<Product> {
-  const { supabase, shopId } = await requireProfile()
+  const { supabase, profile, shopId } = await requireProfile()
   if (!shopId) throw new Error("Сначала выберите активный филиал")
   const { data: current, error: currentError } = await supabase
     .from("products")
@@ -357,6 +372,11 @@ export async function updateProduct(
     if ((input as Record<string, unknown>)[key] !== undefined) patch[key] = (input as Record<string, unknown>)[key]
   }
   if (typeof patch.name === "string") patch.name = patch.name.trim()
+  // Оптовую цену меняет только тот, кому она доступна (админ или продавец с правом).
+  if (!canManageWholesalePrice(profile)) {
+    delete patch.purchase_price
+    delete patch.price_per_gram_purchase
+  }
   const { data, error } = await supabase
     .from("products")
     .update(patch)

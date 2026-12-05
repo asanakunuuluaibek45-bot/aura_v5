@@ -12,7 +12,7 @@ export type ProductPriceErrors = {
 
 export type ProductPriceInput = {
   purchase_price: number
-  purchase_price_visible: number | null
+  purchase_price_visible?: number | null
 }
 
 export const PRICE_REQUIRED_MESSAGES = {
@@ -24,27 +24,20 @@ export const PRICE_REQUIRED_MESSAGES = {
 export const LABEL_PRICE_MULTIPLIERS = [1, 1.5, 2] as const
 
 /**
- * Оптовая цена и цена продажи видны только администратору, поэтому требуются
- * лишь когда поля показаны (`requirePrices`); иначе продавец не смог бы
- * сохранить товар.
- *
- * `original` — сохранённый товар при редактировании. Старые товары магазинов
- * были созданы до правила и могут иметь 0: такое поле не блокирует
- * сохранение, пока цена в нём не была указана раньше.
+ * Оптовая цена и цена продажи обязательны в каждом товаре, в том числе в
+ * старых при редактировании. Проверка идёт, когда поля показаны
+ * (`requirePrices`: администратор или продавец с правом на оптовую цену);
+ * продавец без права их не видит и товары не добавляет.
  */
 export function validateProductPrices(
   prices: ProductPriceInput,
   requirePrices: boolean,
-  original: ProductPriceInput | null = null,
 ): ProductPriceErrors {
   if (!requirePrices) return {}
   const errors: ProductPriceErrors = {}
   const keys = ["purchase_price", "purchase_price_visible"] as const
   for (const key of keys) {
-    const wasSet = original === null || Number(original[key]) > 0
-    if (wasSet && !(Number(prices[key]) > 0)) {
-      errors[key] = PRICE_REQUIRED_MESSAGES[key]
-    }
+    if (!(Number(prices[key]) > 0)) errors[key] = PRICE_REQUIRED_MESSAGES[key]
   }
   return errors
 }

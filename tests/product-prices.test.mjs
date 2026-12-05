@@ -15,8 +15,8 @@ globalThis.validateProductPrices = validateProductPrices
 globalThis.labelPriceFromSale = labelPriceFromSale`,
   context,
 )
-const validate = (prices, requirePrices = true, original = null) =>
-  JSON.parse(JSON.stringify(context.validateProductPrices(prices, requirePrices, original)))
+const validate = (prices, requirePrices = true) =>
+  JSON.parse(JSON.stringify(context.validateProductPrices(prices, requirePrices)))
 
 const dialogSource = readFileSync(
   new URL("../components/crm/screens/sklad/add-edit-Product/product-dialog.tsx", import.meta.url),
@@ -49,12 +49,8 @@ test("sellers, who cannot see the price fields, are not blocked", () => {
   assert.deepEqual(validate({ purchase_price: 0, purchase_price_visible: 0 }, false), {})
 })
 
-test("existing products created before the rule are not blocked by an empty price", () => {
-  const legacy = { purchase_price: 0, purchase_price_visible: null }
-  assert.deepEqual(validate({ purchase_price: 0, purchase_price_visible: 0 }, true, legacy), {})
-  // A price that was already filled cannot be cleared.
-  const filled = { purchase_price: 1000, purchase_price_visible: 1500 }
-  assert.deepEqual(Object.keys(validate({ purchase_price: 0, purchase_price_visible: 0 }, true, filled)).sort(), [
+test("old products with an empty price must be filled when edited", () => {
+  assert.deepEqual(Object.keys(validate({ purchase_price: 0, purchase_price_visible: null })).sort(), [
     "purchase_price",
     "purchase_price_visible",
   ])
@@ -77,7 +73,7 @@ test("product form links the label to the sale price until it is typed manually"
 })
 
 test("product dialog blocks save on missing prices and uses the agreed labels", () => {
-  assert.match(dialogSource, /validateProductPrices\(form, canSeePurchasePrice, product\)/)
+  assert.match(dialogSource, /validateProductPrices\(form, canSeePurchasePrice\)/)
   assert.match(
     dialogSource,
     /if \(priceErrors\.purchase_price \|\| priceErrors\.purchase_price_visible\) \{[\s\S]*?return\s*\}[\s\S]*?setSaving\(true\)/,

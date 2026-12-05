@@ -177,7 +177,7 @@ export function KassaScrap({
       }
       // A known successful stock insert must not repeat if the cash RPC failed.
       if (!intakeAttempt.current!.productCreated) {
-        await createProduct(productPayload)
+        await createProduct(productPayload, { source: "scrap_intake" })
         intakeAttempt.current!.productCreated = true
       }
       await createCashOperation({ ...cashPayload, client_op_id: attempt.clientOpId })

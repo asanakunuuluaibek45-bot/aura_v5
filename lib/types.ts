@@ -14,6 +14,10 @@ export type Profile = {
   status: ProfileStatus
   bonus_points: number
   bonus_rate?: number | null
+  /** Продавцу разрешено видеть и вводить оптовую цену (включает администратор). */
+  can_manage_wholesale_price?: boolean | null
+  /** Продавцу разрешено добавлять товары; подразумевает доступ к оптовой цене. */
+  can_add_products?: boolean | null
   manager_id?: string | null
   last_seen_at?: string | null
   email?: string | null

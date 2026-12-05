@@ -6,6 +6,7 @@ import { roleLabel } from "@/lib/format"
 import { Button } from "@/components/shared/ui/button"
 import { Input } from "@/components/shared/ui/input"
 import { Badge } from "@/components/shared/ui/badge"
+import { Switch } from "@/components/shared/ui/switch"
 import { Avatar, AvatarFallback } from "@/components/shared/ui/avatar"
 import { cn } from "@/lib/utils"
 import { Trash2 } from "lucide-react"
@@ -24,21 +25,37 @@ function isOnline(profile: Profile) {
   return Date.now() - new Date(profile.last_seen_at).getTime() < 3 * 60 * 1000
 }
 
+export type SellerPermissionsInput = { canManageWholesalePrice: boolean; canAddProducts: boolean }
+
 export function MemberRow({
   member,
   canEditRate,
   canDelete,
+  canEditPermissions = false,
   onDelete,
   onRate,
+  onPermissions,
   busy,
 }: {
   member: Profile
   canEditRate: boolean
   canDelete: boolean
+  /** Права продавца (оптовая цена, добавление товаров) — только для продавцов. */
+  canEditPermissions?: boolean
   onDelete: (id: string) => void
   onRate: (id: string, rate: number) => void
+  onPermissions?: (id: string, permissions: SellerPermissionsInput) => void
   busy: boolean
 }) {
+  const canAdd = Boolean(member.can_add_products)
+  // Добавление товаров требует оптовую цену (она обязательна в каждом товаре).
+  const canWholesale = Boolean(member.can_manage_wholesale_price) || canAdd
+  const savePermissions = (next: SellerPermissionsInput) => {
+    onPermissions?.(member.id, {
+      canAddProducts: next.canAddProducts,
+      canManageWholesalePrice: next.canManageWholesalePrice || next.canAddProducts,
+    })
+  }
   const [rate, setRate] = useState(String(member.bonus_rate ?? 2))
   const online = isOnline(member)
 
@@ -106,6 +123,35 @@ export function MemberRow({
           </Button>
         )}
       </div>
+
+      {canEditPermissions && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:col-span-2" aria-label="Права продавца">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Switch
+              checked={canWholesale}
+              disabled={busy}
+              aria-label="Разрешить оптовую цену"
+              onCheckedChange={(checked) => savePermissions({
+                canManageWholesalePrice: checked,
+                canAddProducts: checked ? canAdd : false,
+              })}
+            />
+            Оптовая цена
+          </label>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Switch
+              checked={canAdd}
+              disabled={busy}
+              aria-label="Разрешить добавлять товары"
+              onCheckedChange={(checked) => savePermissions({
+                canManageWholesalePrice: canWholesale,
+                canAddProducts: checked,
+              })}
+            />
+            Добавлять товары
+          </label>
+        </div>
+      )}
     </div>
   )
 }

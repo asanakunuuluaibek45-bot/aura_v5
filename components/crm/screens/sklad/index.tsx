@@ -79,6 +79,7 @@ export function SkladScreen({
   branchContext,
   sales = [],
   canSeePurchasePrice,
+  canEditWholesalePrice,
   isAdmin,
   title = "Склад",
   subtitle = "Учёт товарных остатков",
@@ -95,6 +96,8 @@ export function SkladScreen({
   branchContext: BranchContext
   sales?: Sale[]
   canSeePurchasePrice: boolean
+  /** Оптовая цена в карточке товара: админ или продавец с правом. По умолчанию как canSeePurchasePrice. */
+  canEditWholesalePrice?: boolean
   isAdmin: boolean
   title?: string
   subtitle?: string
@@ -999,7 +1002,7 @@ export function SkladScreen({
         open={productDialogOpen}
         onOpenChange={setProductDialogOpen}
         product={editing}
-        canSeePurchasePrice={canSeePurchasePrice}
+        canSeePurchasePrice={canEditWholesalePrice ?? canSeePurchasePrice}
         allowOffline={false}
         onProductSaved={handleProductSaved}
         onPrintLabel={queueAutoPrintLabel}
