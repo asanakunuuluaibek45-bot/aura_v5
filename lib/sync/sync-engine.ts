@@ -96,10 +96,17 @@ class SyncEngine {
   private draining = false
 
   /** Stop scheduling, then wait until in-flight pulls/writes cannot repopulate a wiped DB. */
-  public async stopAndDrain(): Promise<void> {
+  /**
+   * Stop syncing and wait for in-flight work, but never forever: on a phone
+   * that reports "online" without real connectivity a request can hang, and
+   * logout must still finish. Callers re-check the outbox afterwards, so an
+   * unconfirmed write still requires explicit consent before it is dropped.
+   */
+  public async stopAndDrain(maxWaitMs = 4000): Promise<void> {
     this.draining = true
     this.stop()
-    while (this.initializing > 0 || this.isRunning || this.outboxFlushing) {
+    const deadline = Date.now() + maxWaitMs
+    while ((this.initializing > 0 || this.isRunning || this.outboxFlushing) && Date.now() < deadline) {
       await new Promise<void>((resolve) => setTimeout(resolve, 25))
     }
     this.draining = false

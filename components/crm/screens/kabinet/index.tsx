@@ -148,8 +148,13 @@ export function KabinetScreen({
       return
     }
     try {
+      // Local sign-out needs no network, but it can wait on a token refresh
+      // that keeps retrying offline; the device session is already cleared.
       const supabase = createClient()
-      await supabase.auth.signOut({ scope: "local" })
+      await Promise.race([
+        supabase.auth.signOut({ scope: "local" }),
+        new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+      ])
     } catch {
       // игнорируем ошибку сети — всё равно перенаправляем
     }
