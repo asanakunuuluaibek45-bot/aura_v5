@@ -74,6 +74,7 @@ export async function CrmScreen({ screen }: { screen: ScreenId }) {
           defaultBonusRate: 2,
           defaultReceiptType: "fiscal",
           shopAddress: "",
+          shopLocation: null,
           sellerDiscountBelowVisiblePercent: 0,
           ownerId: null,
         }}

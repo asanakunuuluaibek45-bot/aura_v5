@@ -9,11 +9,14 @@ import { Label } from "@/components/shared/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/shared/ui/select"
 import { InlineLoader } from "@/components/shared/ui/page-loader"
 import { createClient } from "@/lib/supabase/client"
+import { ShopLocationPicker } from "@/components/shared/maps/shop-location-picker"
+import type { ShopLocation } from "@/lib/shop-location"
 
 export default function CompleteGoogleProfilePage() {
   const [fullName, setFullName] = useState("")
   const [shopName, setShopName] = useState("")
   const [shopAddress, setShopAddress] = useState("")
+  const [shopLocation, setShopLocation] = useState<ShopLocation | null>(null)
   const [phone, setPhone] = useState("")
   const [requestedRole, setRequestedRole] = useState("seller")
   const [isLoading, setIsLoading] = useState(true)
@@ -51,6 +54,8 @@ export default function CompleteGoogleProfilePage() {
         _shop_address: shopAddress.trim(),
         _phone: phone || null,
         _requested_role: requestedRole,
+        // Sent only when set, so the call still matches the pre-041 signature.
+        ...(shopLocation ? { _shop_lat: shopLocation.lat, _shop_lng: shopLocation.lng } : {}),
       })
       if (rpcError) throw rpcError
       setSubmitted(true)
@@ -123,6 +128,7 @@ export default function CompleteGoogleProfilePage() {
           />
           <p className="text-xs text-muted-foreground">Укажите город, рынок или улицу, номер и бутик.</p>
         </div>
+        <ShopLocationPicker address={shopAddress} value={shopLocation} onChange={setShopLocation} />
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-2">
             <Label htmlFor="googlePhone">Телефон</Label>

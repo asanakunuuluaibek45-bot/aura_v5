@@ -1,6 +1,6 @@
 import Link from "next/link"
 import type { Metadata } from "next"
-import { getPublicShops } from "@/app/actions/shops"
+import { getPublicShopLocations, getPublicShops } from "@/app/actions/shops"
 import {
   getPublicMarketplaceFacets,
   getPublicMarketplacePage,
@@ -12,6 +12,7 @@ import { GoldUchetLogo } from "@/components/shared/brand/golduchet-logo"
 import { PublicProductGrid } from "@/components/public/marketplace/product-grid"
 import { HeroProductCarousel } from "@/components/public/marketplace/hero-product-carousel"
 import { ShopDirectory } from "@/components/public/marketplace/shop-directory"
+import { ShopMap } from "@/components/public/marketplace/shop-map"
 import { Button } from "@/components/shared/ui/button"
 import { ArrowRight, ArrowDown, Sparkles } from "lucide-react"
 import { ThemeToggle } from "@/components/shared/theme-toggle"
@@ -32,8 +33,9 @@ export const metadata: Metadata = {
 }
 
 export default async function LandingPage() {
-  const [shops, settings, signedIn] = await Promise.all([
+  const [shops, shopLocations, settings, signedIn] = await Promise.all([
     getPublicShops(),
+    getPublicShopLocations(),
     getPublicMarketplaceSettings(),
     (async () => {
       if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return false
@@ -141,6 +143,7 @@ export default async function LandingPage() {
 
       <section id="shops" className="scroll-mt-20 border-y border-border/60 bg-muted/20">
         <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-16">
+          <ShopMap shops={shopLocations} />
           <ShopDirectory shops={shops} />
         </div>
       </section>
