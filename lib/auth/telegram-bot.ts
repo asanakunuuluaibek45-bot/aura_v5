@@ -1,7 +1,14 @@
-import { createHash, randomBytes } from "node:crypto"
+import { createHash, randomBytes, randomInt } from "node:crypto"
 
-/** Requests older than this cannot be confirmed or completed. */
+/** A request must be confirmed in the bot within this time... */
 export const TELEGRAM_REQUEST_TTL_MS = 10 * 60 * 1000
+/** ...and a confirmed one picked up by the page within this time (backgrounded tabs). */
+export const TELEGRAM_COMPLETE_TTL_MS = 15 * 60 * 1000
+
+export const TELEGRAM_NONCE_COOKIE = "tg_login_nonce"
+
+/** The only address the bot's webhook may point to. */
+const PRODUCTION_WEBHOOK_URL = "https://www.golduchet.com/api/telegram/webhook"
 
 export function botToken() {
   const token = process.env.TELEGRAM_BOT_TOKEN
@@ -18,6 +25,11 @@ export function botUsername() {
 /** A deep-link payload: Telegram allows up to 64 characters of [A-Za-z0-9_-]. */
 export function newRequestToken() {
   return randomBytes(32).toString("base64url")
+}
+
+/** Four digits shown on the site and in the bot so the user can compare them. */
+export function newConfirmCode() {
+  return String(randomInt(1000, 10000))
 }
 
 export function hashRequestToken(token: string) {
@@ -44,19 +56,18 @@ export async function callTelegram<T = unknown>(method: string, body: Record<str
   return data.result
 }
 
-let webhookReadyFor: string | null = null
-
-/** Point the bot's webhook at this deployment once per server instance. */
-export async function ensureWebhook(origin: string) {
-  const url = `${origin}/api/telegram/webhook`
-  if (webhookReadyFor === url) return
+/**
+ * Point the bot's webhook at production. Only the production deployment does
+ * this, and the URL is fixed here, never taken from the request: a webhook moved
+ * elsewhere would receive the secret header and could forge confirmations.
+ */
+export async function ensureWebhook() {
+  if (process.env.VERCEL_ENV !== "production") return
   const info = await callTelegram<{ url: string }>("getWebhookInfo", {})
-  if (info.url !== url) {
-    await callTelegram("setWebhook", {
-      url,
-      secret_token: webhookSecret(),
-      allowed_updates: ["message", "callback_query"],
-    })
-  }
-  webhookReadyFor = url
+  if (info.url === PRODUCTION_WEBHOOK_URL) return
+  await callTelegram("setWebhook", {
+    url: PRODUCTION_WEBHOOK_URL,
+    secret_token: webhookSecret(),
+    allowed_updates: ["message", "callback_query"],
+  })
 }

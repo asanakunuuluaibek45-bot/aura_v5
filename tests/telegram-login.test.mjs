@@ -31,6 +31,8 @@ test("the webhook trusts only Telegram and needs an explicit confirmation", () =
   assert.match(webhook, /String\(row\.telegram_id\) === String\(query\.from\.id\)/)
   const startHandler = webhook.slice(webhook.indexOf("async function handleStart"), webhook.indexOf("async function handleConfirm"))
   assert.doesNotMatch(startHandler, /confirmed_at:/)
+  assert.match(startHandler, /telegram_id\.is\.null/)
+  assert.match(startHandler, /confirm_code/)
 })
 
 test("a confirmed request is single use and a link needs the same signed-in user", () => {
@@ -38,10 +40,25 @@ test("a confirmed request is single use and a link needs the same signed-in user
   assert.match(poll, /\.delete\(\)\s*\.eq\("id", row\.id\)\s*\.not\("confirmed_at", "is", null\)/)
   assert.match(poll, /TELEGRAM_REQUEST_TTL_MS/)
   assert.match(poll, /user\.id !== consumed\.user_id/)
+  // Only the browser that started the request (HttpOnly nonce cookie) can finish it,
+  // and cross-site form posts are refused.
+  assert.match(poll, /TELEGRAM_NONCE_COOKIE/)
+  assert.match(poll, /sameHash\(row\.browser_nonce_hash, hashRequestToken\(nonce\)\)/)
+  assert.match(poll, /isSameOriginJson\(request\)/)
+  const guard = read("lib/auth/telegram-request-guard.ts")
+  assert.match(guard, /application\/json/)
+  assert.match(guard, /sec-fetch-site/)
 
   const start = read("app/api/telegram/start/route.ts")
   assert.match(start, /hashRequestToken\(token\)/)
-  assert.match(start, /VERCEL_ENV === "production"/)
+  assert.match(start, /httpOnly: true/)
+  assert.match(start, /isSameOriginJson\(request\)/)
+
+  // The webhook address is fixed in code, never derived from the request.
+  const bot = read("lib/auth/telegram-bot.ts")
+  assert.match(bot, /PRODUCTION_WEBHOOK_URL = "https:\/\/www\.golduchet\.com\/api\/telegram\/webhook"/)
+  assert.match(bot, /VERCEL_ENV !== "production"/)
+  assert.doesNotMatch(start, /ensureWebhook\(request/)
 })
 
 test("an unknown Telegram user registers without leaving an orphan account", () => {

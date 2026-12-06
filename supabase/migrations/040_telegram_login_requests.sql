@@ -7,6 +7,11 @@
 CREATE TABLE IF NOT EXISTS public.telegram_login_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   token_hash text NOT NULL UNIQUE,
+  -- SHA-256 of an HttpOnly cookie set on the browser that started the request:
+  -- only that browser can complete it, even if the t.me link leaks.
+  browser_nonce_hash text NOT NULL,
+  -- Shown on the site and in the bot message, so the user can see they match.
+  confirm_code text NOT NULL,
   purpose text NOT NULL CHECK (purpose IN ('login', 'link')),
   -- For 'link': the signed-in user who asked to link Telegram.
   user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,

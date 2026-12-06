@@ -1,18 +1,39 @@
 import { NextRequest, NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { hashRequestToken, TELEGRAM_REQUEST_TTL_MS } from "@/lib/auth/telegram-bot"
+import { timingSafeEqual } from "node:crypto"
+import {
+  hashRequestToken,
+  TELEGRAM_COMPLETE_TTL_MS,
+  TELEGRAM_NONCE_COOKIE,
+  TELEGRAM_REQUEST_TTL_MS,
+} from "@/lib/auth/telegram-bot"
+import { isSameOriginJson } from "@/lib/auth/telegram-request-guard"
 import { linkTelegram, signInWithTelegram } from "@/lib/auth/telegram-session"
 
 type Status = "pending" | "expired" | "ok" | "linked" | "taken" | "error"
-const reply = (status: Status, redirect?: string) => NextResponse.json({ status, redirect })
+const reply = (status: Status, redirect?: string) => {
+  const response = NextResponse.json({ status, redirect })
+  if (status !== "pending") response.cookies.delete({ name: TELEGRAM_NONCE_COOKIE, path: "/api/telegram" })
+  return response
+}
+
+function sameHash(a: string, b: string) {
+  const left = Buffer.from(a)
+  const right = Buffer.from(b)
+  return left.length === right.length && timingSafeEqual(left, right)
+}
 
 /**
- * The page that started a request polls here with its token. Once the user has
+ * The page that started a request polls here with its token, from the same
+ * browser (the HttpOnly nonce cookie set by /start must match). Once the user has
  * confirmed in the bot, the request is consumed (single use) and this browser is
  * signed in, or Telegram is linked to the signed-in user.
  */
 export async function POST(request: NextRequest) {
+  if (!isSameOriginJson(request)) return NextResponse.json({ status: "error" }, { status: 403 })
+  const nonce = request.cookies.get(TELEGRAM_NONCE_COOKIE)?.value
+  if (!nonce) return reply("expired")
   const body = (await request.json().catch(() => null)) as { token?: unknown } | null
   if (typeof body?.token !== "string" || !/^[A-Za-z0-9_-]{20,64}$/.test(body.token)) return reply("expired")
 
@@ -20,11 +41,13 @@ export async function POST(request: NextRequest) {
     const admin = createAdminClient()
     const { data: row, error } = await admin
       .from("telegram_login_requests")
-      .select("id, confirmed_at, created_at")
+      .select("id, browser_nonce_hash, confirmed_at, created_at")
       .eq("token_hash", hashRequestToken(body.token))
       .maybeSingle()
     if (error) return reply("error")
-    if (!row || Date.now() - new Date(row.created_at).getTime() > TELEGRAM_REQUEST_TTL_MS) return reply("expired")
+    if (!row || !sameHash(row.browser_nonce_hash, hashRequestToken(nonce))) return reply("expired")
+    const age = Date.now() - new Date(row.created_at).getTime()
+    if (age > (row.confirmed_at ? TELEGRAM_COMPLETE_TTL_MS : TELEGRAM_REQUEST_TTL_MS)) return reply("expired")
     if (!row.confirmed_at) return reply("pending")
 
     // Deleting the confirmed row is the single-use step: a second poll finds nothing.

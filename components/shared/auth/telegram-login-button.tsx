@@ -14,7 +14,7 @@ export const TELEGRAM_STATUS_MESSAGES: Record<string, string> = {
   error: "Не удалось выполнить вход через Telegram. Попробуйте позже.",
 }
 
-type Request = { token: string; url: string }
+type Request = { token: string; code: string; url: string }
 
 /**
  * Sign in (or link) through the bot: the server issues a one-time token, the
@@ -118,8 +118,11 @@ export function TelegramLoginButton({
             Открыть Telegram
           </a>
         </Button>
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          В боте нажмите «Start», затем «Подтвердить». Эта страница продолжит сама.
+        <p className="text-sm" aria-live="polite">
+          Код: <span className="font-mono text-lg font-semibold tracking-widest">{request.code}</span>
+        </p>
+        <p className="text-xs text-muted-foreground">
+          В боте нажмите «Start», проверьте, что код совпадает, и нажмите «Подтвердить». Эта страница продолжит сама.
         </p>
         <button type="button" className="text-xs text-muted-foreground underline" onClick={() => setRequest(null)}>
           Отмена
