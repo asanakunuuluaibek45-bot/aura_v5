@@ -14,18 +14,7 @@ type Link = { telegram_username: string | null } | null
 export function TelegramLinkCard({ userId }: { userId: string }) {
   const [link, setLink] = useState<Link | undefined>(undefined)
   const [isRemoving, setIsRemoving] = useState(false)
-
-  useEffect(() => {
-    const status = new URLSearchParams(window.location.search).get("telegram")
-    const message = status ? TELEGRAM_STATUS_MESSAGES[status] : undefined
-    if (message) {
-      if (status === "linked") toast.success(message)
-      else toast.error(message)
-      const url = new URL(window.location.href)
-      url.searchParams.delete("telegram")
-      window.history.replaceState(null, "", url)
-    }
-  }, [])
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -40,7 +29,18 @@ export function TelegramLinkCard({ userId }: { userId: string }) {
     return () => {
       cancelled = true
     }
-  }, [userId])
+  }, [userId, reloadKey])
+
+  const handleLinkResult = (status: string) => {
+    const message = TELEGRAM_STATUS_MESSAGES[status] ?? TELEGRAM_STATUS_MESSAGES.error
+    if (status !== "linked") {
+      toast.error(message)
+      return
+    }
+    toast.success(message)
+    setLink(null)
+    setReloadKey((key) => key + 1)
+  }
 
   const unlink = async () => {
     setIsRemoving(true)
@@ -79,7 +79,7 @@ export function TelegramLinkCard({ userId }: { userId: string }) {
             <p className="text-sm text-muted-foreground">
               Привяжите Telegram, чтобы входить без пароля и получать уведомления от бота.
             </p>
-            <TelegramLoginButton authPath="/auth/telegram/link" />
+            <TelegramLoginButton purpose="link" label="Привязать Telegram" onResult={handleLinkResult} />
           </>
         )}
       </CardContent>
