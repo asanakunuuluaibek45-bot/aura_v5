@@ -35,6 +35,7 @@ import { toast } from "sonner"
 import { handleStaleDeployment } from "@/lib/stale-deployment"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
+import { TelegramLinkCard } from "./telegram-link-card"
 import { BadgeCheck, LogOut, Package, UserCheck, UserX, Users, Wifi } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { logoutDeviceAccount } from "@/lib/local-db/device-logout"
@@ -261,6 +262,7 @@ export function KabinetScreen({
             </Card>
           )}
 
+          <TelegramLinkCard userId={profile.id} />
         </section>
 
         <aside className="min-w-0 space-y-5" aria-label="Показатели и настройки">
@@ -314,7 +316,7 @@ export function KabinetScreen({
                         <div className="min-w-0 flex-1">
                           <div className="break-words text-sm font-medium">{r.full_name ?? "Без имени"}</div>
                           <div className="break-words text-xs text-muted-foreground">
-                            {r.requested_role === "admin" ? "Заявка на Админа" : "Заявка на Продавца"} · {r.phone ?? "—"}
+                            {r.requested_role === "admin" ? "Заявка на Администратора" : "Заявка на Продавца"} · {r.phone ?? "—"}
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2 sm:flex">
