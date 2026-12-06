@@ -19,7 +19,7 @@ const fields = { id: "42", first_name: "Айбек", username: "aibek", auth_dat
 
 test("accepts data signed with the bot token", () => {
   const result = verifyTelegramAuth(signed(fields), BOT_TOKEN, NOW)
-  assert.deepEqual(result, { ok: true, user: { id: "42", username: "aibek", firstName: "Айбек" } })
+  assert.deepEqual(result, { ok: true, user: { id: "42", username: "aibek", firstName: "Айбек", lastName: null } })
 })
 
 test("ignores unsigned extra query parameters", () => {
@@ -41,7 +41,7 @@ test("rejects stale data so a leaked redirect cannot be replayed", () => {
   assert.deepEqual(verifyTelegramAuth(old, BOT_TOKEN, NOW), { ok: false, reason: "expired" })
 })
 
-test("telegram links are written only by the server and a login never creates a user", () => {
+test("telegram links are written only by the server and a new Telegram user is sent to complete the profile", () => {
   const migration = read("supabase/migrations/039_telegram_links.sql")
   assert.match(migration, /telegram_id bigint NOT NULL UNIQUE/)
   assert.match(migration, /REVOKE INSERT, UPDATE ON public\.telegram_links FROM authenticated/)
@@ -49,8 +49,10 @@ test("telegram links are written only by the server and a login never creates a 
 
   const login = read("app/auth/telegram/route.ts")
   assert.match(login, /verifyTelegramAuth/)
-  assert.match(login, /not_linked/)
-  assert.doesNotMatch(login, /createUser/)
+  // An unknown Telegram account registers, and a failed link never leaves an orphan user.
+  assert.match(login, /createUser/)
+  assert.match(login, /deleteUser\(data\.user\.id\)/)
+  assert.match(login, /\/auth\/complete-profile/)
 
   const link = read("app/auth/telegram/link/route.ts")
   assert.match(link, /auth\.getUser\(\)/)

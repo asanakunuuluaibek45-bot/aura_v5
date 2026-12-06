@@ -72,7 +72,7 @@ export default function CompleteGoogleProfilePage() {
 
   if (submitted) {
     return (
-      <AuthShell title="Заявка отправлена" subtitle="Google-аккаунт подключён.">
+      <AuthShell title="Заявка отправлена" subtitle="Аккаунт подключён.">
         <div className="space-y-4 text-center">
           <p className="text-sm text-muted-foreground">
             Доступ к GOLDUCHET активирует администратор магазина после проверки заявки.

@@ -206,6 +206,9 @@ export default function LoginPage() {
       <div className="mb-4">
         <div className="mb-3">
           <TelegramLoginButton authPath="/auth/telegram" />
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            Новый пользователь? Telegram создаст аккаунт. Уже входили через Google или email — войдите так и привяжите Telegram в кабинете.
+          </p>
         </div>
         <GoogleAuthButton nextPath="/crm/pos" label="Войти через Google" />
       </div>
