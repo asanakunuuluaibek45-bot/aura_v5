@@ -12,6 +12,9 @@ const action = read("../app/actions/store.ts")
 const sessionProxy = read("../lib/supabase/proxy.ts")
 const nativeContract = read("../lib/native-action-contract.mjs")
 const homePage = read("../app/page.tsx")
+const marketplaceHeader = read("../components/public/marketplace/marketplace-header.tsx")
+const marketplaceContactMenu = read("../components/public/marketplace/contact-menu.tsx")
+const marketplaceContacts = read("../lib/marketplace-contacts.ts")
 const heroCarousel = read("../components/public/marketplace/hero-product-carousel.tsx")
 const storePage = read("../app/store/[shopId]/page.tsx")
 const shortProductPage = read("../app/store/[shopId]/[sku]/page.tsx")
@@ -132,11 +135,28 @@ test("marketplace entry is in the showcase screen, not the CRM header", () => {
 })
 
 test("public marketplace header follows the selected signed-in visibility and button styling", () => {
-  const header = homePage.match(/<header[\s\S]*?<\/header>/)?.[0] ?? ""
-  assert.match(homePage, /signedIn &&/)
-  assert.match(header, /ThemeToggle className="h-10 w-10 rounded-full"/)
-  assert.match(header, /Войти/)
-  assert.doesNotMatch(header, /Ювелирный маркетплейс|Для магазинов/)
+  assert.match(homePage, /<MarketplaceHeader showLogin=\{signedIn\} \/>/)
+  assert.match(marketplaceHeader, /showLogin &&/)
+  assert.match(marketplaceHeader, /href="\/auth\/login"/)
+  assert.match(marketplaceHeader, /<MarketplaceContactMenu \/>/)
+  assert.doesNotMatch(marketplaceHeader, /#25D366|Написать в WhatsApp/)
+  assert.match(marketplaceContactMenu, /Связаться/)
+  assert.match(marketplaceContactMenu, /duration-300/)
+  assert.match(marketplaceContactMenu, /slide-in-from-top-2/)
+  const contactTrigger = marketplaceContactMenu.match(/<DropdownMenuTrigger[\s\S]*?<\/DropdownMenuTrigger>/)?.[0] ?? ""
+  const contactPanel = marketplaceContactMenu.match(/<DropdownMenuContent[\s\S]*?<\/DropdownMenuContent>/)?.[0] ?? ""
+  assert.doesNotMatch(contactTrigger, /w-full/)
+  assert.match(contactPanel, /align="end"/)
+  assert.match(contactPanel, /width: "min\(28rem, calc\(100vw - 1\.5rem\)\)"/)
+  const footer = homePage.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? ""
+  assert.doesNotMatch(footer, /Связаться|mailto:/)
+  assert.match(marketplaceContactMenu, /Telegram/)
+  assert.match(marketplaceContactMenu, /Instagram/)
+  assert.match(marketplaceContacts, /const MARKETPLACE_PHONE = "996500754654"/)
+  assert.match(marketplaceContacts, /phoneHref: `tel:\+\$\{MARKETPLACE_PHONE\}`/)
+  assert.match(marketplaceContacts, /wa\.me\/\$\{MARKETPLACE_PHONE\}/)
+  assert.match(marketplaceContacts, /t\.me\/\+\$\{MARKETPLACE_PHONE\}/)
+  assert.match(marketplaceContacts, /asanakunuuluaibek45@gmail\.com/)
 })
 
 test("admin marketplace controls are guarded and stored with a public read-only policy", () => {

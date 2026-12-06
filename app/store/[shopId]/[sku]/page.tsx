@@ -4,9 +4,8 @@ import { notFound } from "next/navigation"
 import { getPublicProductBySeqId } from "@/app/actions/store"
 import { formatSom, formatWeight } from "@/lib/format"
 import { purityFromMetal } from "@/lib/purity"
-import { AuraMark } from "@/components/shared/brand/aura-mark"
-import { ThemeToggle } from "@/components/shared/theme-toggle"
-import { ArrowLeft } from "lucide-react"
+import { MarketplaceHeader } from "@/components/public/marketplace/marketplace-header"
+import { marketplaceProductInquiryHref } from "@/lib/marketplace-contacts"
 
 /**
  * /store/[shopId]/[sku] — плоский маршрут карточки товара и QR-кодов.
@@ -47,23 +46,7 @@ export default async function StoreShortProductPage({ params }: { params: Promis
 
   return (
     <main className="min-h-screen bg-background">
-      <header className="flex items-center justify-between border-b border-border px-5 py-4">
-        <Link href={storeHref} className="flex items-center gap-2">
-          <AuraMark className="h-7 w-7" />
-          <span className="font-serif text-lg">GOLDUCHET</span>
-        </Link>
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
-          <Link
-            href={storeHref}
-            aria-label="Назад к витрине"
-            title="Назад к витрине"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          </Link>
-        </div>
-      </header>
+      <MarketplaceHeader backHref={storeHref} backLabel="Назад к витрине" />
 
       <section className="mx-auto grid max-w-5xl gap-8 px-5 py-10 md:grid-cols-2">
         {/* Фото */}
@@ -123,9 +106,17 @@ export default async function StoreShortProductPage({ params }: { params: Promis
           {product.description && (
             <p className="leading-6 text-muted-foreground">{product.description}</p>
           )}
+          <a
+            href={marketplaceProductInquiryHref(product.name)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#25D366] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1fb95a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2"
+          >
+            Уточнить наличие в WhatsApp
+          </a>
           <Link
             href={storeHref}
-            className="mt-2 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+            className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-border bg-background px-5 py-3 text-sm font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Перейти в магазин
           </Link>
