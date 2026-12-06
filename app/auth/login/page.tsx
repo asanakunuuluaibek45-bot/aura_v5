@@ -11,7 +11,7 @@ import Link from "next/link"
 import { useEffect, useState } from "react"
 import { AuthShell } from "@/components/shared/auth/auth-shell"
 import { GoogleAuthButton } from "@/components/shared/auth/google-auth-button"
-import { TELEGRAM_STATUS_MESSAGES, TelegramLoginButton } from "@/components/shared/auth/telegram-login-button"
+import { TelegramLoginButton } from "@/components/shared/auth/telegram-login-button"
 import { InlineLoader } from "@/components/shared/ui/page-loader"
 import { getSavedUserSession, saveUserSession, type SavedUserSession } from "@/lib/local-db/db"
 import { WifiOff, UserCheck } from "lucide-react"
@@ -29,10 +29,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const status = new URLSearchParams(window.location.search).get("telegram")
-    if (status && TELEGRAM_STATUS_MESSAGES[status]) setError(TELEGRAM_STATUS_MESSAGES[status])
-  }, [])
   const [isLoading, setIsLoading] = useState(false)
   const [savedSession, setSavedSession] = useState<SavedUserSession | null>(null)
   const [isOffline, setIsOffline] = useState(false)
@@ -205,7 +201,7 @@ export default function LoginPage() {
 
       <div className="mb-4">
         <div className="mb-3">
-          <TelegramLoginButton authPath="/auth/telegram" />
+          <TelegramLoginButton purpose="login" />
           <p className="mt-2 text-center text-xs text-muted-foreground">
             Новый пользователь? Telegram создаст аккаунт. Уже входили через Google или email — войдите так и привяжите Telegram в кабинете.
           </p>
