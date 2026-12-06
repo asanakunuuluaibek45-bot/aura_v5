@@ -326,7 +326,7 @@ export function HeroProductCarousel({
 
   if (items.length === 0) {
     return (
-      <div className="relative flex min-h-[22.5rem] items-center justify-center overflow-hidden rounded-[2rem] border border-border/70 bg-card p-7 text-center shadow-2xl shadow-primary/10 sm:min-h-[27.5rem]">
+      <div className="relative flex min-h-[20rem] items-center justify-center overflow-hidden rounded-[2rem] border border-border/70 bg-card p-6 text-center shadow-2xl shadow-primary/10 sm:min-h-[27.5rem] sm:p-7">
         {featuredImageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={featuredImageUrl} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-20 blur-2xl" />
@@ -360,7 +360,7 @@ export function HeroProductCarousel({
         onPointerDown={startPointer}
         onKeyDown={handleKeyDown}
         onFocus={markInteracted}
-        className="relative mx-auto h-[22.5rem] w-full max-w-[470px] select-none touch-pan-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-[27.5rem]"
+        className="relative mx-auto h-[20rem] w-full max-w-[470px] select-none touch-pan-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-[27.5rem]"
         style={{ perspective: "1200px" }}
       >
         {items.map((product, index) => {

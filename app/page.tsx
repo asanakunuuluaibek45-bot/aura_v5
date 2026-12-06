@@ -8,13 +8,12 @@ import {
   getPublicProduct,
 } from "@/app/actions/store"
 import { createClient } from "@/lib/supabase/server"
-import { GoldUchetLogo } from "@/components/shared/brand/golduchet-logo"
 import { PublicProductGrid } from "@/components/public/marketplace/product-grid"
 import { HeroProductCarousel } from "@/components/public/marketplace/hero-product-carousel"
 import { ShopDirectory } from "@/components/public/marketplace/shop-directory"
+import { MarketplaceHeader } from "@/components/public/marketplace/marketplace-header"
 import { Button } from "@/components/shared/ui/button"
 import { ArrowRight, ArrowDown, Sparkles } from "lucide-react"
-import { ThemeToggle } from "@/components/shared/theme-toggle"
 
 export const dynamic = "force-dynamic"
 
@@ -74,45 +73,33 @@ export default async function LandingPage() {
 
   return (
     <main className="min-h-screen bg-background">
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 px-4 backdrop-blur-xl sm:px-8">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4">
-          <GoldUchetLogo className="block w-24 max-w-full sm:w-28" />
-          <div className="flex shrink-0 items-center gap-2">
-            <ThemeToggle className="h-10 w-10 rounded-full" />
-            {signedIn && (
-              <Button asChild variant="outline" size="sm" className="h-10 rounded-full px-4">
-                <Link href="/auth/login">Войти</Link>
-              </Button>
-            )}
-          </div>
-        </div>
-      </header>
+      <MarketplaceHeader showLogin={signedIn} />
 
       <section className="relative isolate overflow-hidden border-b border-border/60">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-primary/10 via-muted/30 to-background" />
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-12 sm:px-8 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-20">
+        <div className="mx-auto grid max-w-7xl items-center gap-7 px-4 py-8 sm:gap-10 sm:px-8 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:py-20">
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
               GOLDUCHET · маркетплейс
             </div>
-            <h1 className="mt-6 font-serif text-4xl leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
+            <h1 className="mt-5 font-serif text-[2rem] leading-[1.08] tracking-tight sm:mt-6 sm:text-5xl lg:text-6xl">
               Найдите украшение, которое <span className="text-primary">останется с вами</span>
             </h1>
             <p className="mt-5 max-w-xl text-sm leading-7 text-muted-foreground sm:text-base">
               Открытые каталоги ювелирных магазинов: реальные изделия, цены и наличие. Выбирайте магазин или сразу ищите по всему каталогу.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" className="gap-2 rounded-full px-6">
+            <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap">
+              <Button asChild size="lg" className="min-h-12 w-full gap-2 rounded-full px-6 sm:w-auto">
                 <Link href="#products">
                   Смотреть каталог <ArrowDown aria-hidden="true" className="h-4 w-4" />
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="rounded-full bg-background/70 px-6">
+              <Button asChild size="lg" variant="outline" className="min-h-12 w-full rounded-full bg-background/70 px-6 sm:w-auto">
                 <Link href="#shops">Выбрать магазин</Link>
               </Button>
             </div>
-            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/70 pt-5 text-xs text-muted-foreground">
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-border/70 pt-5 text-xs text-muted-foreground sm:mt-8">
               <span><strong className="mr-1.5 text-foreground">{shops.length}</strong> открытых магазинов</span>
               <span>Каталог доступен без регистрации</span>
             </div>

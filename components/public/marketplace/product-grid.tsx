@@ -141,8 +141,8 @@ export function PublicProductGrid({
           </p>
         </div>
         <form onSubmit={submitSearch} className="mt-4 w-full rounded-2xl border border-border/80 bg-card p-3 shadow-sm sm:p-4">
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1.6fr)_minmax(9rem,1fr)_minmax(8rem,0.85fr)_minmax(7rem,0.7fr)_minmax(7rem,0.7fr)_auto]">
-          <label className="min-w-0">
+          <div className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,1.6fr)_minmax(9rem,1fr)_minmax(8rem,0.85fr)_minmax(7rem,0.7fr)_minmax(7rem,0.7fr)_auto]">
+          <label className="col-span-2 min-w-0 sm:col-span-1">
             <span className="mb-1.5 block text-[11px] font-medium text-muted-foreground">Поиск</span>
           <input
             id="public-marketplace-search"
@@ -150,7 +150,7 @@ export function PublicProductGrid({
             onChange={(event) => setSearchInput(event.target.value)}
             maxLength={100}
             placeholder={searchPlaceholder}
-            className="h-10 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+            className="h-12 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
           </label>
           <label className="min-w-0">
@@ -158,7 +158,7 @@ export function PublicProductGrid({
             <select
               value={draftFilters.category}
               onChange={(event) => setDraftFilters((current) => ({ ...current, category: event.target.value }))}
-              className="h-10 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             >
               <option value="">Все категории</option>
               {facets.categories.map((category) => <option key={category} value={category}>{category}</option>)}
@@ -169,7 +169,7 @@ export function PublicProductGrid({
             <select
               value={draftFilters.metal}
               onChange={(event) => setDraftFilters((current) => ({ ...current, metal: event.target.value }))}
-              className="h-10 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             >
               <option value="">Любой металл</option>
               {facets.metals.map((metal) => <option key={metal} value={metal}>{metal}</option>)}
@@ -185,7 +185,7 @@ export function PublicProductGrid({
               value={draftFilters.minPrice}
               onChange={(event) => setDraftFilters((current) => ({ ...current, minPrice: event.target.value }))}
               placeholder="Без минимума"
-              className="h-10 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </label>
           <label className="min-w-0">
@@ -198,16 +198,16 @@ export function PublicProductGrid({
               value={draftFilters.maxPrice}
               onChange={(event) => setDraftFilters((current) => ({ ...current, maxPrice: event.target.value }))}
               placeholder="Без максимума"
-              className="h-10 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className="h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </label>
-          <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-1">
-          <Button type="submit" size="sm" className="h-10 flex-1 gap-2 whitespace-nowrap rounded-xl px-4" disabled={loading}>
+          <div className="col-span-2 flex items-end gap-2 sm:col-span-2 lg:col-span-1">
+          <Button type="submit" size="sm" className="h-12 flex-1 gap-2 whitespace-nowrap rounded-xl px-4" disabled={loading}>
             <Search aria-hidden="true" className="h-4 w-4" />
             Найти
           </Button>
           {(activeSearch || activeFilters.category || activeFilters.metal || activeFilters.minPrice || activeFilters.maxPrice) && (
-            <Button type="button" size="sm" variant="ghost" className="h-10 shrink-0 rounded-xl px-3" onClick={clearFilters} disabled={loading}>
+            <Button type="button" size="sm" variant="ghost" className="h-12 shrink-0 rounded-xl px-3" onClick={clearFilters} disabled={loading}>
               Сбросить
             </Button>
           )}
@@ -225,7 +225,7 @@ export function PublicProductGrid({
       )}
 
       {products.length > 0 ? (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
           {products.map((product) => (
             <MarketplaceProductCard key={product.id} product={product} />
           ))}
@@ -299,18 +299,18 @@ function MarketplaceProductCard({ product }: { product: PublicProduct }) {
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">Нет фото</div>
         )}
       </div>
-      <div className="p-4">
-        <p className="line-clamp-1 text-sm font-medium">{product.name}</p>
+      <div className="p-3 sm:p-4">
+        <p className="line-clamp-2 min-h-10 text-xs font-medium leading-5 sm:text-sm">{product.name}</p>
         {product.shop_name && (
-          <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{product.shop_name}</p>
+          <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground sm:text-xs">{product.shop_name}</p>
         )}
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 truncate text-[11px] text-muted-foreground sm:text-xs">
           {product.metal ?? "—"} · {formatWeight(product.weight)}
         </p>
-        <p className="mt-2 min-w-0 break-words font-mono text-sm font-semibold text-primary [overflow-wrap:anywhere]">
+        <p className="mt-2 min-w-0 break-words font-mono text-xs font-semibold text-primary [overflow-wrap:anywhere] sm:text-sm">
           {formatSom(product.sale_price)}
         </p>
-        {!product.sku && <p className="mt-2 text-xs text-muted-foreground">Артикул пока не указан</p>}
+        {!product.sku && <p className="mt-2 text-[11px] text-muted-foreground sm:text-xs">Артикул пока не указан</p>}
       </div>
     </>
   )
