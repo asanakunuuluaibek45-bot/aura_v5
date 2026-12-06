@@ -14,7 +14,9 @@ import { linkTelegram, signInWithTelegram } from "@/lib/auth/telegram-session"
 type Status = "pending" | "expired" | "ok" | "linked" | "taken" | "error"
 const reply = (status: Status, redirect?: string) => {
   const response = NextResponse.json({ status, redirect })
-  if (status !== "pending") response.cookies.delete({ name: TELEGRAM_NONCE_COOKIE, path: "/api/telegram" })
+  // Only a finished request clears the cookie: a stale poll from another tab must
+  // not wipe the cookie of the newer request that replaced it.
+  if (status === "ok" || status === "linked" || status === "taken") response.cookies.delete({ name: TELEGRAM_NONCE_COOKIE, path: "/api/telegram" })
   return response
 }
 

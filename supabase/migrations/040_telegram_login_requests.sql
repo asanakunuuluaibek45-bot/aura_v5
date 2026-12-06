@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS public.telegram_login_requests (
   CHECK (purpose = 'login' OR user_id IS NOT NULL)
 );
 
+-- Databases that ran an earlier draft of this migration lack these columns.
+ALTER TABLE public.telegram_login_requests
+  ADD COLUMN IF NOT EXISTS browser_nonce_hash text NOT NULL,
+  ADD COLUMN IF NOT EXISTS confirm_code text NOT NULL;
+
 CREATE INDEX IF NOT EXISTS telegram_login_requests_created_at_idx
   ON public.telegram_login_requests (created_at);
 

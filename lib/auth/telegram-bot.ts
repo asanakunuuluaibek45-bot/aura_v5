@@ -61,13 +61,17 @@ export async function callTelegram<T = unknown>(method: string, body: Record<str
  * this, and the URL is fixed here, never taken from the request: a webhook moved
  * elsewhere would receive the secret header and could forge confirmations.
  */
+let webhookChecked = false
+
 export async function ensureWebhook() {
-  if (process.env.VERCEL_ENV !== "production") return
+  if (process.env.VERCEL_ENV !== "production" || webhookChecked) return
   const info = await callTelegram<{ url: string }>("getWebhookInfo", {})
-  if (info.url === PRODUCTION_WEBHOOK_URL) return
-  await callTelegram("setWebhook", {
-    url: PRODUCTION_WEBHOOK_URL,
-    secret_token: webhookSecret(),
-    allowed_updates: ["message", "callback_query"],
-  })
+  if (info.url !== PRODUCTION_WEBHOOK_URL) {
+    await callTelegram("setWebhook", {
+      url: PRODUCTION_WEBHOOK_URL,
+      secret_token: webhookSecret(),
+      allowed_updates: ["message", "callback_query"],
+    })
+  }
+  webhookChecked = true
 }
