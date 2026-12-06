@@ -117,3 +117,9 @@ test("map UI is client-only and silent without a 2GIS key", () => {
   }
   assert.match(read(".env.example"), /^NEXT_PUBLIC_2GIS_KEY=/m)
 })
+
+test("migration 041: joining an existing shop by name never sets or moves its point", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/041_shop_location.sql", import.meta.url), "utf8");
+  assert.doesNotMatch(sql, /excluded\.shop_l(at|ng)/);
+  assert.equal((sql.match(/shop_lat = existing\.shop_lat,/g) ?? []).length, 2);
+});

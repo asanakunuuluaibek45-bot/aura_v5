@@ -77,8 +77,8 @@ BEGIN
     ON CONFLICT (shop_id) DO UPDATE
       SET shop_name = coalesce(existing.shop_name, excluded.shop_name),
           shop_address = coalesce(existing.shop_address, excluded.shop_address),
-          shop_lat = CASE WHEN existing.shop_lat IS NULL THEN excluded.shop_lat ELSE existing.shop_lat END,
-          shop_lng = CASE WHEN existing.shop_lat IS NULL THEN excluded.shop_lng ELSE existing.shop_lng END;
+          shop_lat = existing.shop_lat,
+          shop_lng = existing.shop_lng;  -- only a newly created shop gets a point: a sign-up by shop name must never move an existing shop
   END IF;
   RETURN new;
 END;
@@ -154,8 +154,8 @@ BEGIN
   ON CONFLICT (shop_id) DO UPDATE
     SET shop_name = coalesce(existing.shop_name, excluded.shop_name),
         shop_address = coalesce(existing.shop_address, excluded.shop_address),
-        shop_lat = CASE WHEN existing.shop_lat IS NULL THEN excluded.shop_lat ELSE existing.shop_lat END,
-        shop_lng = CASE WHEN existing.shop_lat IS NULL THEN excluded.shop_lng ELSE existing.shop_lng END;
+        shop_lat = existing.shop_lat,
+        shop_lng = existing.shop_lng;  -- only a newly created shop gets a point: a sign-up by shop name must never move an existing shop
 
   UPDATE public.profiles
      SET full_name = v_full_name,
