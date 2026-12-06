@@ -58,7 +58,7 @@ const contactItems = [
   },
 ] as const
 
-export function MarketplaceContactMenu({ fullWidth = false }: { fullWidth?: boolean }) {
+export function MarketplaceContactMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -67,9 +67,7 @@ export function MarketplaceContactMenu({ fullWidth = false }: { fullWidth?: bool
           variant="outline"
           size="sm"
           aria-label="Связаться с GOLDUCHET"
-          className={fullWidth
-            ? "h-11 w-full justify-between rounded-xl border-primary/20 bg-primary/5 px-4 text-primary hover:bg-primary/10"
-            : "h-11 gap-2 rounded-full bg-background/80 px-4"}
+          className="h-11 gap-2 rounded-full bg-background/80 px-4"
         >
           <span className="inline-flex items-center gap-2">
             <ContactRound aria-hidden="true" className="h-4 w-4" />
@@ -79,9 +77,9 @@ export function MarketplaceContactMenu({ fullWidth = false }: { fullWidth?: bool
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align={fullWidth ? "start" : "end"}
+        align="end"
         className="p-2 duration-300 ease-out data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-top-2 motion-reduce:transition-none"
-        style={{ width: fullWidth ? "min(28rem, calc(100vw - 1.5rem))" : "min(19rem, calc(100vw - 1.5rem))" }}
+        style={{ width: "min(28rem, calc(100vw - 1.5rem))" }}
       >
         <DropdownMenuLabel className="px-3 py-2">
           <span className="block text-sm font-semibold text-foreground">Связаться с нами</span>

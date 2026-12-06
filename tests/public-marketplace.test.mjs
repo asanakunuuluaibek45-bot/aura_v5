@@ -138,11 +138,16 @@ test("public marketplace header follows the selected signed-in visibility and bu
   assert.match(homePage, /<MarketplaceHeader showLogin=\{signedIn\} \/>/)
   assert.match(marketplaceHeader, /showLogin &&/)
   assert.match(marketplaceHeader, /href="\/auth\/login"/)
-  assert.match(marketplaceHeader, /MarketplaceContactMenu fullWidth/)
+  assert.match(marketplaceHeader, /<MarketplaceContactMenu \/>/)
   assert.doesNotMatch(marketplaceHeader, /#25D366|Написать в WhatsApp/)
   assert.match(marketplaceContactMenu, /Связаться/)
   assert.match(marketplaceContactMenu, /duration-300/)
   assert.match(marketplaceContactMenu, /slide-in-from-top-2/)
+  const contactTrigger = marketplaceContactMenu.match(/<DropdownMenuTrigger[\s\S]*?<\/DropdownMenuTrigger>/)?.[0] ?? ""
+  const contactPanel = marketplaceContactMenu.match(/<DropdownMenuContent[\s\S]*?<\/DropdownMenuContent>/)?.[0] ?? ""
+  assert.doesNotMatch(contactTrigger, /w-full/)
+  assert.match(contactPanel, /align="end"/)
+  assert.match(contactPanel, /width: "min\(28rem, calc\(100vw - 1\.5rem\)\)"/)
   const footer = homePage.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? ""
   assert.doesNotMatch(footer, /Связаться|mailto:/)
   assert.match(marketplaceContactMenu, /Telegram/)
