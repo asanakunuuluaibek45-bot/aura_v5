@@ -43,7 +43,6 @@ export function TelegramLoginButton({ authPath }: { authPath: "/auth/telegram" |
 
 export const TELEGRAM_STATUS_MESSAGES: Record<string, string> = {
   linked: "Telegram привязан. Теперь можно входить через Telegram.",
-  not_linked: "Этот Telegram не привязан к аккаунту. Войдите через Google или email и привяжите Telegram в кабинете.",
   taken: "Этот Telegram уже привязан к другому аккаунту.",
   expired: "Подтверждение Telegram устарело. Попробуйте ещё раз.",
   invalid: "Не удалось проверить данные Telegram. Попробуйте ещё раз.",
