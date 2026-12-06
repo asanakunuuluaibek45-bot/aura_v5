@@ -7,8 +7,9 @@ import {
   getPublicMarketplaceSettings,
   getPublicShopProducts,
 } from "@/app/actions/store"
-import { isPublicShopEnabled } from "@/app/actions/shops"
+import { getPublicShopLocations, isPublicShopEnabled } from "@/app/actions/shops"
 import { PublicProductGrid } from "@/components/public/marketplace/product-grid"
+import { StoreLocationMap } from "@/components/public/marketplace/store-location-map"
 import { AuraMark } from "@/components/shared/brand/aura-mark"
 import { ThemeToggle } from "@/components/shared/theme-toggle"
 import { ArrowLeft } from "lucide-react"
@@ -39,7 +40,7 @@ export default async function StorePage({ params }: { params: Promise<Params> })
   const { shopId } = await params
   if (!(await isPublicShopEnabled(shopId))) notFound()
   const settings = await getPublicMarketplaceSettings()
-  const [productPage, facets] = await Promise.all([
+  const [productPage, facets, locations] = await Promise.all([
     getPublicMarketplacePage(
       shopId,
       1,
@@ -49,8 +50,10 @@ export default async function StorePage({ params }: { params: Promise<Params> })
       settings.hideProductsWithoutPhoto,
     ),
     getPublicMarketplaceFacets(shopId, settings.hideProductsWithoutPhoto),
+    getPublicShopLocations(shopId),
   ])
   const shop = productPage.items[0]?.shop_name ?? "Ювелирный магазин"
+  const location = locations[0] ?? null
 
   return (
     <main className="min-h-screen bg-background">
@@ -79,6 +82,7 @@ export default async function StorePage({ params }: { params: Promise<Params> })
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             Выберите категорию и металл, укажите бюджет или найдите изделие по названию и артикулу.
           </p>
+          {location && <StoreLocationMap location={location} address={location.shop_address} />}
         </div>
         <div className="mt-10">
           <PublicProductGrid

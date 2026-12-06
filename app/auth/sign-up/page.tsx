@@ -11,6 +11,8 @@ import { useState } from "react"
 import { AuthShell } from "@/components/shared/auth/auth-shell"
 import { GoogleAuthButton } from "@/components/shared/auth/google-auth-button"
 import { InlineLoader } from "@/components/shared/ui/page-loader"
+import { ShopLocationPicker } from "@/components/shared/maps/shop-location-picker"
+import type { ShopLocation } from "@/lib/shop-location"
 
 function signUpErrorMessage(error: unknown): string {
   const { code, status } = (error ?? {}) as { code?: string; status?: number }
@@ -26,6 +28,7 @@ export default function SignUpPage() {
   const [fullName, setFullName] = useState("")
   const [shopName, setShopName] = useState("")
   const [shopAddress, setShopAddress] = useState("")
+  const [shopLocation, setShopLocation] = useState<ShopLocation | null>(null)
   const [phone, setPhone] = useState("")
   const [requestedRole, setRequestedRole] = useState("seller")
   const [email, setEmail] = useState("")
@@ -57,6 +60,7 @@ export default function SignUpPage() {
             full_name: fullName,
             shop_name: shopName,
             shop_address: shopAddress.trim(),
+            ...(shopLocation ? { shop_lat: shopLocation.lat, shop_lng: shopLocation.lng } : {}),
             phone,
             requested_role: requestedRole,
           },
@@ -105,6 +109,7 @@ export default function SignUpPage() {
           />
           <p className="text-xs text-muted-foreground">Укажите город, рынок или улицу, номер и бутик.</p>
         </div>
+        <ShopLocationPicker address={shopAddress} value={shopLocation} onChange={setShopLocation} />
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-2">
             <Label htmlFor="phone">Телефон</Label>

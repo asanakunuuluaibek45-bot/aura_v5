@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 import type { Profile } from "@/lib/types"
 import { normalizeReceiptTypeSetting, type ReceiptTypeSetting } from "@/lib/receipt-type"
+import { toShopLocation, type ShopLocation } from "@/lib/shop-location"
 import {
   requireAdminContext,
   requireApprovedContext,
@@ -32,6 +33,8 @@ export type CabinetData = {
   /** Тип чека по умолчанию в кассе (миграция 007). */
   defaultReceiptType: ReceiptTypeSetting
   shopAddress: string
+  /** Точка магазина на карте 2GIS (миграция 041); null, если не задана. */
+  shopLocation: ShopLocation | null
   sellerDiscountBelowVisiblePercent: number
   /** Первый администратор бизнеса (миграция 038); null, если неизвестен. */
   ownerId: string | null
@@ -86,6 +89,7 @@ export async function getCabinetData(): Promise<CabinetData> {
       defaultBonusRate: profile.bonus_rate ?? 2,
       defaultReceiptType,
       shopAddress: "",
+      shopLocation: null,
       sellerDiscountBelowVisiblePercent,
       ownerId: null,
     }
@@ -108,6 +112,15 @@ export async function getCabinetData(): Promise<CabinetData> {
     ? await supabase
         .from("shop_settings")
         .select("default_bonus_rate, shop_address")
+        .eq("shop_id", shopId)
+        .maybeSingle()
+    : { data: null }
+  // Separate read: before migration 041 the columns are missing, and that must not
+  // blank the bonus rate and address loaded above.
+  const { data: location } = shopId
+    ? await supabase
+        .from("shop_settings")
+        .select("shop_lat, shop_lng")
         .eq("shop_id", shopId)
         .maybeSingle()
     : { data: null }
@@ -148,12 +161,18 @@ export async function getCabinetData(): Promise<CabinetData> {
     defaultReceiptType,
     sellerDiscountBelowVisiblePercent,
     shopAddress: typeof settings?.shop_address === "string" ? settings.shop_address : "",
+    shopLocation: toShopLocation(location?.shop_lat, location?.shop_lng),
     ownerId,
   }
 }
 
 /** Update an admin's own contact details and the currently authorized branch address. */
-export async function updateAdminShopProfile(input: { fullName: string; phone: string; shopAddress: string }) {
+export async function updateAdminShopProfile(input: {
+  fullName: string
+  phone: string
+  shopAddress: string
+  shopLocation?: ShopLocation | null
+}) {
   const { supabase, profile, shopId } = await requireAdmin()
   if (profile.role !== "admin") throw new Error("Недостаточно прав")
   if (!shopId) throw new Error("Сначала выберите магазин")
@@ -164,15 +183,24 @@ export async function updateAdminShopProfile(input: { fullName: string; phone: s
   if (!fullName || fullName.length > 160) throw new Error("Укажите имя длиной до 160 символов")
   if (phone.length > 50) throw new Error("Телефон не должен превышать 50 символов")
   if (!shopAddress || shopAddress.length > 240) throw new Error("Укажите адрес магазина длиной до 240 символов")
+  const location = input?.shopLocation ? toShopLocation(input.shopLocation.lat, input.shopLocation.lng) : null
+  if (input?.shopLocation && !location) throw new Error("Некорректная точка магазина на карте")
 
+  // Without a point the location keys are omitted: migration 041 then clears the point,
+  // and a database still on 027 keeps working.
   const { error } = await supabase.rpc("save_active_shop_admin_profile", {
     _full_name: fullName,
     _phone: phone || null,
     _shop_address: shopAddress,
+    ...(location ? { _shop_lat: location.lat, _shop_lng: location.lng } : {}),
   })
   if (error) {
     if (["PGRST202", "42883"].includes(error.code ?? "")) {
-      throw new Error("Сначала примените SQL-миграцию 027_admin_shop_profile_and_required_address.sql")
+      throw new Error(
+        location
+          ? "Сначала примените SQL-миграцию 041_shop_location.sql"
+          : "Сначала примените SQL-миграцию 027_admin_shop_profile_and_required_address.sql",
+      )
     }
     throw new Error("Не удалось сохранить данные: " + error.message)
   }

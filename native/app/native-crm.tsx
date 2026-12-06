@@ -28,6 +28,7 @@ const defaults: WebMetadata = {
     defaultBonusRate: 2,
     defaultReceiptType: "ask",
     shopAddress: "",
+    shopLocation: null,
     sellerDiscountBelowVisiblePercent: 0,
     ownerId: null,
   },

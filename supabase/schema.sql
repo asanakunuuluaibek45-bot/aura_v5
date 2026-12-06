@@ -3329,6 +3329,11 @@ CREATE TABLE public.shop_settings (
     notes text,
     seq_id integer,
     seller_discount_below_visible_percent numeric(5,2) DEFAULT 0 NOT NULL,
+    shop_lat double precision,
+    shop_lng double precision,
+    -- Optional 2GIS map point (migration 041): both null or both set, in range.
+    CONSTRAINT shop_settings_location_check CHECK (((shop_lat IS NULL AND shop_lng IS NULL) OR (shop_lat IS NOT NULL AND shop_lng IS NOT NULL
+      AND shop_lat BETWEEN -90 AND 90 AND shop_lng BETWEEN -180 AND 180))),
     CONSTRAINT shop_settings_seller_discount_below_visible_percent_check CHECK ((seller_discount_below_visible_percent >= 0) AND (seller_discount_below_visible_percent <= 100)),
     CONSTRAINT shop_settings_subscription_status_check CHECK ((subscription_status = ANY (ARRAY['trial'::text, 'active'::text, 'past_due'::text, 'frozen'::text, 'cancelled'::text])))
 );

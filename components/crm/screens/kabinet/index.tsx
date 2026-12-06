@@ -234,7 +234,12 @@ export function KabinetScreen({
     <div className="mx-auto w-full max-w-[1440px] space-y-5 px-1 sm:px-2">
       <CabinetProfileCard profile={profile} email={email} />
       {profile.role === "admin" && usageShopId && (
-        <AdminShopProfileForm key={usageShopId} profile={profile} shopAddress={data.shopAddress} />
+        <AdminShopProfileForm
+          key={usageShopId}
+          profile={profile}
+          shopAddress={data.shopAddress}
+          shopLocation={data.shopLocation}
+        />
       )}
 
       <div className="min-w-0 space-y-5">

@@ -10,11 +10,22 @@ import { Button } from "@/components/shared/ui/button"
 import { Input } from "@/components/shared/ui/input"
 import { Label } from "@/components/shared/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/shared/ui/card"
+import { ShopLocationPicker } from "@/components/shared/maps/shop-location-picker"
+import type { ShopLocation } from "@/lib/shop-location"
 
-export function AdminShopProfileForm({ profile, shopAddress }: { profile: Profile; shopAddress: string }) {
+export function AdminShopProfileForm({
+  profile,
+  shopAddress,
+  shopLocation,
+}: {
+  profile: Profile
+  shopAddress: string
+  shopLocation: ShopLocation | null
+}) {
   const [fullName, setFullName] = useState(profile.full_name ?? "")
   const [phone, setPhone] = useState(profile.phone ?? "")
   const [address, setAddress] = useState(shopAddress)
+  const [location, setLocation] = useState(shopLocation)
   const [pending, startTransition] = useTransition()
   const online = useOnline()
   const router = useRouter()
@@ -23,7 +34,7 @@ export function AdminShopProfileForm({ profile, shopAddress }: { profile: Profil
     event.preventDefault()
     startTransition(async () => {
       try {
-        await updateAdminShopProfile({ fullName, phone, shopAddress: address })
+        await updateAdminShopProfile({ fullName, phone, shopAddress: address, shopLocation: location })
         toast.success("Данные магазина сохранены")
         router.refresh()
       } catch (error) {
@@ -51,6 +62,9 @@ export function AdminShopProfileForm({ profile, shopAddress }: { profile: Profil
             <Label htmlFor="adminShopAddress">Адрес активного магазина</Label>
             <Input id="adminShopAddress" required maxLength={240} autoComplete="street-address" placeholder="Например: Каракол, Бугу базар, 23-й бутик" value={address} onChange={(event) => setAddress(event.target.value)} />
             <p className="text-xs text-muted-foreground">Адрес относится к выбранному сейчас магазину.</p>
+          </div>
+          <div className="sm:col-span-2">
+            <ShopLocationPicker address={address} value={location} onChange={setLocation} />
           </div>
           <div className="sm:col-span-2">
             <Button type="submit" disabled={pending || !online}>

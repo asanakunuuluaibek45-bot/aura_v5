@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server"
 import { getRequestCrmContext } from "@/lib/supabase/request-context"
 import { revalidatePath } from "next/cache"
 import type { AccessibleBranch } from "@/lib/supabase/current-shop"
+import { toShopLocation } from "@/lib/shop-location"
 
 export type PublicShop = {
   shop_id: string
@@ -31,6 +32,55 @@ export async function getPublicShops(limit = 100): Promise<PublicShop[]> {
     return (data as PublicShop[]) ?? []
   } catch (err) {
     console.warn("[shops] public shops fallback:", err)
+    return []
+  }
+}
+
+export type PublicShopLocation = {
+  shop_id: string
+  shop_name: string | null
+  shop_address: string | null
+  lat: number
+  lng: number
+}
+
+type ShopLocationRow = {
+  shop_id: string
+  shop_name: string | null
+  shop_address: string | null
+  shop_lat: number | null
+  shop_lng: number | null
+}
+
+/**
+ * Public shops that set a map point (migration 041), read through the same public
+ * policy as the shop list. Kept apart from getPublicShops so a database without
+ * the columns only loses the map, never the shop list.
+ */
+export async function getPublicShopLocations(shopId?: string): Promise<PublicShopLocation[]> {
+  try {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return []
+    const supabase = await createClient()
+    let query = supabase
+      .from("shop_settings")
+      .select("shop_id, shop_name, shop_address, shop_lat, shop_lng")
+      .eq("public_enabled", true)
+      .not("shop_lat", "is", null)
+      .limit(500)
+    if (shopId) query = query.eq("shop_id", shopId)
+    const { data, error } = await query
+    if (error) {
+      console.warn("[shops] public shop locations unavailable:", error.message)
+      return []
+    }
+    return ((data as ShopLocationRow[] | null) ?? []).flatMap((row) => {
+      const point = toShopLocation(row.shop_lat, row.shop_lng)
+      return point
+        ? [{ shop_id: row.shop_id, shop_name: row.shop_name, shop_address: row.shop_address, ...point }]
+        : []
+    })
+  } catch (err) {
+    console.warn("[shops] public shop locations fallback:", err)
     return []
   }
 }
