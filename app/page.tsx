@@ -172,9 +172,6 @@ export default async function LandingPage() {
           <Link href="/terms" className="underline underline-offset-4 hover:text-foreground">
             Условия использования
           </Link>
-          <a href="mailto:asanakunuuluaibek45@gmail.com" className="underline underline-offset-4 hover:text-foreground">
-            Связаться
-          </a>
         </nav>
       </footer>
     </main>

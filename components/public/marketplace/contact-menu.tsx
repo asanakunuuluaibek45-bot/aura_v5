@@ -3,6 +3,7 @@
 import {
   ContactRound,
   AtSign,
+  ChevronDown,
   Mail,
   MessageCircle,
   Phone,
@@ -57,25 +58,30 @@ const contactItems = [
   },
 ] as const
 
-export function MarketplaceContactMenu() {
+export function MarketplaceContactMenu({ fullWidth = false }: { fullWidth?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
           variant="outline"
-          size="icon"
-          aria-label="Все контакты GOLDUCHET"
-          title="Контакты"
-          className="h-11 w-11 shrink-0 rounded-full bg-background/80"
+          size="sm"
+          aria-label="Связаться с GOLDUCHET"
+          className={fullWidth
+            ? "h-11 w-full justify-between rounded-xl border-primary/20 bg-primary/5 px-4 text-primary hover:bg-primary/10"
+            : "h-11 gap-2 rounded-full bg-background/80 px-4"}
         >
-          <ContactRound aria-hidden="true" className="h-4 w-4" />
+          <span className="inline-flex items-center gap-2">
+            <ContactRound aria-hidden="true" className="h-4 w-4" />
+            <span>Связаться</span>
+          </span>
+          <ChevronDown aria-hidden="true" className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align="end"
-        className="p-2"
-        style={{ width: "min(19rem, calc(100vw - 1.5rem))" }}
+        align={fullWidth ? "start" : "end"}
+        className="p-2 duration-300 ease-out data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-top-2 motion-reduce:transition-none"
+        style={{ width: fullWidth ? "min(28rem, calc(100vw - 1.5rem))" : "min(19rem, calc(100vw - 1.5rem))" }}
       >
         <DropdownMenuLabel className="px-3 py-2">
           <span className="block text-sm font-semibold text-foreground">Связаться с нами</span>
